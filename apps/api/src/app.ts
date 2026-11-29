@@ -38,6 +38,14 @@ export function createApp() {
     next();
   });
 
+  app.get('/', (_req: Request, res: Response) => {
+    res.json({
+      success: true,
+      service: 'chitthi-api',
+      health: '/api/v1/health',
+    });
+  });
+
   app.use('/api/v1', apiRouter);
 
   // Safe error handler (handles Multer upload errors & unexpected errors without leaking stack traces)
