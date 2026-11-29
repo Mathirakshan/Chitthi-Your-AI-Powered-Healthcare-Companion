@@ -35,6 +35,7 @@ export function ReviewScreen({
     for (const ins of document.instructions) {
       init[ins.id] = {
         medicineName: ins.medicineName.confirmedValue ?? ins.medicineName.value ?? '',
+        strength: ins.strength?.confirmedValue ?? ins.strength?.value ?? '',
         dosage: ins.dosage.confirmedValue ?? ins.dosage.value ?? '',
         frequency: ins.frequency.confirmedValue ?? ins.frequency.value ?? '',
         timing: ins.timing.confirmedValue ?? ins.timing.value ?? '',
@@ -57,7 +58,8 @@ export function ReviewScreen({
           ? ['precautions']
           : ['followUp'];
       for (const k of keysToCheck) {
-        if (ins[k].value && ins[k].status !== 'unclear' && ins[k].status !== 'missing') {
+        const f = ins[k];
+        if (f?.value && f.status !== 'unclear' && f.status !== 'missing') {
           set.add(k);
         }
       }
@@ -112,6 +114,7 @@ export function ReviewScreen({
 
   const renderFieldRow = (ins: MedicalInstruction, key: EditableFieldKey) => {
     const field = ins[key];
+    if (!field) return null;
     const isConfirmed = confirmedMap[ins.id]?.has(key) ?? false;
     const val = drafts[ins.id]?.[key] ?? '';
 

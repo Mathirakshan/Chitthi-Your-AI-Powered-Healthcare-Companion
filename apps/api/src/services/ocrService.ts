@@ -1,14 +1,79 @@
-import { SAMPLE_DISCHARGE_OCR_TEXT } from '@chitthi/shared';
+import {
+  SAMPLE_DISCHARGE_OCR_TEXT,
+  type ExtractedPage,
+  type ExtractionMethod,
+  type SourceImageEvidence,
+} from '@chitthi/shared';
 import { safeLogger } from '../utils/logger.js';
+import { matchesFileSignature, normalizeMimeType } from '../utils/fileValidation.js';
+import { extractPdfText } from './pdfTextService.js';
+import { GeminiOcrProvider } from './providers/geminiOcrProvider.js';
+import { GoogleVisionOcrProvider } from './providers/googleVisionOcrProvider.js';
+import {
+  OcrError,
+  splitPagesFromText,
+  type OcrProvider,
+} from './providers/ocrProvider.js';
+
+export { OcrError, type OcrProvider } from './providers/ocrProvider.js';
 
 export interface OcrResult {
   rawText: string;
+  pages: ExtractedPage[];
   pageCount: number;
+  extractionMethod: ExtractionMethod;
+  ocrProvider: string;
   demoMode: boolean;
+  sourceImages?: SourceImageEvidence[];
+}
+
+const defaultProviders: OcrProvider[] = [
+  new GeminiOcrProvider(),
+  new GoogleVisionOcrProvider(),
+];
+
+let registeredProviders: OcrProvider[] = [...defaultProviders];
+
+export function registerOcrProvider(provider: OcrProvider): void {
+  registeredProviders = [
+    provider,
+    ...registeredProviders.filter((p) => p.name !== provider.name),
+  ];
+}
+
+export function resetOcrProviders(): void {
+  registeredProviders = [...defaultProviders];
+}
+
+export function getConfiguredOcrProviders(): OcrProvider[] {
+  return registeredProviders.filter((provider) => provider.isConfigured());
+}
+
+export function resolveOcrProvider(preferredName?: string): OcrProvider | null {
+  const requested = (preferredName ?? process.env.OCR_PROVIDER ?? 'auto').trim().toLowerCase();
+  const configured = getConfiguredOcrProviders();
+
+  if (requested === '' || requested === 'auto') {
+    return configured[0] ?? null;
+  }
+
+  return configured.find((p) => p.name.toLowerCase() === requested) ?? null;
+}
+
+export function getOcrCapabilities() {
+  const configured = getConfiguredOcrProviders();
+  const active = resolveOcrProvider();
+  return {
+    activeProvider: active?.name ?? null,
+    availableProviders: configured.map((p) => p.name),
+    pdfTextExtraction: true,
+    demoFallbackAvailable: true,
+  };
 }
 
 /**
- * Extracts text from a document buffer or returns the synthetic sample text in demo mode.
+ * Extracts text from PDF, JPG, or PNG using pdfjs-dist for text-based PDFs
+ * and the active configured OCR provider (Gemini / Google Vision) for scanned PDFs and images.
  */
 export async function extractDocumentText(params: {
   filename: string;
@@ -18,74 +83,115 @@ export async function extractDocumentText(params: {
 }): Promise<OcrResult> {
   const { filename, mimeType, buffer, demoMode } = params;
 
-  if (demoMode || filename === 'sample-discharge-summary.pdf' || !buffer) {
+  if (demoMode) {
+    const pages = splitPagesFromText(SAMPLE_DISCHARGE_OCR_TEXT, 1);
     return {
-      rawText: SAMPLE_DISCHARGE_OCR_TEXT,
-      pageCount: 1,
+      rawText: SAMPLE_DISCHARGE_OCR_TEXT.trim(),
+      pages,
+      pageCount: pages.length || 1,
+      extractionMethod: 'demo',
+      ocrProvider: 'demo-sample',
       demoMode: true,
     };
   }
 
-  const geminiApiKey = process.env.GEMINI_API_KEY;
-  if (geminiApiKey) {
-    try {
-      const base64Data = buffer.toString('base64');
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiApiKey}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [
-              {
-                parts: [
-                  {
-                    text: 'Extract all visible text verbatim from this medical document. Preserve page markers like --- PAGE 1 ---. Do not summarize or invent missing text.',
-                  },
-                  {
-                    inline_data: {
-                      mime_type: mimeType,
-                      data: base64Data,
-                    },
-                  },
-                ],
-              },
-            ],
-          }),
-        }
-      );
-
-      if (response.ok) {
-        const json = (await response.json()) as {
-          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-        };
-        const extracted = json.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (extracted && extracted.trim().length > 0) {
-          return {
-            rawText: extracted,
-            pageCount: 1,
-            demoMode: false,
-          };
-        }
-      }
-    } catch {
-      safeLogger.warn('External OCR provider failed, checking fallback');
-    }
+  if (!buffer || buffer.length === 0) {
+    throw new OcrError(
+      'OCR_UNAVAILABLE',
+      'Uploaded file content is missing or empty. Please upload the document again.',
+      400
+    );
   }
 
-  // If it's a plain text-like PDF or text upload, attempt basic UTF-8 string extraction
-  if (mimeType === 'application/pdf') {
-    const rawUtf8 = buffer.toString('utf8');
-    const readableMatches = rawUtf8.match(/\(([^()]{4,})\)/g);
-    if (readableMatches && readableMatches.length > 2) {
-      const text = readableMatches.map((m) => m.slice(1, -1)).join(' ');
+  const normalizedMime = normalizeMimeType(mimeType);
+  if (!normalizedMime || !matchesFileSignature(buffer, normalizedMime)) {
+    throw new OcrError(
+      'INVALID_FILE_SIGNATURE',
+      'The uploaded file does not match a valid PDF, JPG, or PNG document.',
+      400
+    );
+  }
+
+  const maxPages = Math.max(1, Number(process.env.MAX_PDF_PAGES || 5));
+  const provider = resolveOcrProvider();
+
+  if (normalizedMime === 'application/pdf') {
+    const pdfResult = await extractPdfText(buffer, maxPages);
+    if (pdfResult.hasReadableText) {
+      safeLogger.info('Extracted embedded text from PDF locally', {
+        pageCount: pdfResult.pageCount,
+        charCount: pdfResult.rawText.length,
+      });
       return {
-        rawText: `--- PAGE 1 ---\n${text}`,
-        pageCount: 1,
-        demoMode: true,
+        rawText: pdfResult.rawText,
+        pages: pdfResult.pages,
+        pageCount: pdfResult.pageCount,
+        extractionMethod: 'pdf-text',
+        ocrProvider: 'pdfjs-dist',
+        demoMode: false,
       };
     }
+
+    if (!provider) {
+      throw new OcrError(
+        'OCR_UNAVAILABLE',
+        'This appears to be a scanned PDF and no OCR provider credentials are configured on the server.',
+        503
+      );
+    }
+
+    const ocr = await provider.extractText({
+      filename,
+      mimeType: normalizedMime,
+      buffer,
+      maxPages,
+    });
+
+    return {
+      rawText: ocr.rawText,
+      pages: ocr.pages,
+      pageCount: pdfResult.pageCount || ocr.pageCount,
+      extractionMethod: 'ocr',
+      ocrProvider: ocr.providerName,
+      demoMode: false,
+      sourceImages: ocr.sourceImages,
+    };
   }
 
-  throw new Error('OCR_UNAVAILABLE');
+  // Image document (JPG or PNG): use configured OCR provider (Gemini / Google Vision)
+  if (!provider) {
+    throw new OcrError(
+      'OCR_UNAVAILABLE',
+      'No OCR provider credentials are configured on the server for scanned images.',
+      503
+    );
+  }
+
+  const ocr = await provider.extractText({
+    filename,
+    mimeType: normalizedMime,
+    buffer,
+    maxPages,
+  });
+
+  const fallbackImageEvidence: SourceImageEvidence[] =
+    ocr.sourceImages && ocr.sourceImages.length > 0
+      ? ocr.sourceImages
+      : [
+        {
+          pageNumber: 1,
+          mimeType: normalizedMime,
+          dataUrl: `data:${normalizedMime};base64,${buffer.toString('base64')}`,
+        },
+      ];
+
+  return {
+    rawText: ocr.rawText,
+    pages: ocr.pages,
+    pageCount: ocr.pageCount,
+    extractionMethod: 'ocr',
+    ocrProvider: ocr.providerName,
+    demoMode: false,
+    sourceImages: fallbackImageEvidence,
+  };
 }

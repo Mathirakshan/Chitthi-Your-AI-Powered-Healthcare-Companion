@@ -124,12 +124,13 @@ describe('Multilingual Q&A, Code-Mixing & Transcription Errors', () => {
     expect(resTanglish?.result).toBe('correct');
 
     const qHi = createTeachBackQuestion({
-      documentId: 'doc_1',
+      documentId: 'doc_1_hi',
       instructions,
       language: 'hi-IN',
       demoMode: true,
     });
     expect(qHi).not.toBeNull();
+    expect(qHi?.options?.length).toBeGreaterThanOrEqual(2);
     const resHinglish = verifyTeachBackAnswer({
       questionId: qHi!.questionId,
       transcript: 'khane ke baad',
@@ -137,6 +138,7 @@ describe('Multilingual Q&A, Code-Mixing & Transcription Errors', () => {
       demoMode: true,
     });
     expect(resHinglish?.result).toBe('correct');
+    expect(resHinglish?.completedCount).toBe(1);
   });
 
   it('throws explicit TranscriptionError instead of returning fake transcripts when audio is empty or STT is unconfigured', async () => {

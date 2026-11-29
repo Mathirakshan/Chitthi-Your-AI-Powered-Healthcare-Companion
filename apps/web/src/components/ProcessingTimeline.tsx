@@ -1,22 +1,26 @@
 import { motion } from 'framer-motion';
-import { AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Loader2, Sparkles } from 'lucide-react';
 import type { UIStrings } from '../i18n/translations';
 import { ChitthiRobot } from './ChitthiRobot';
 
 interface ProcessingTimelineProps {
   activeStep: number;
+  uploadProgress?: number;
   error: string | null;
   strings: UIStrings;
   onCancel: () => void;
   onRetry: () => void;
+  onTrySample?: () => void;
 }
 
 export function ProcessingTimeline({
   activeStep,
+  uploadProgress = 0,
   error,
   strings,
   onCancel,
   onRetry,
+  onTrySample,
 }: ProcessingTimelineProps) {
   const steps = strings.processingSteps;
   const robotState = error ? 'warning' : activeStep >= steps.length ? 'success' : 'thinking';
@@ -34,6 +38,27 @@ export function ProcessingTimeline({
         </h2>
         <p className="mt-1 text-sm text-muted">{strings.uploadSubtitle}</p>
       </div>
+
+      {!error && activeStep === 0 && (
+        <div className="mt-5 rounded-2xl border border-primary/20 bg-primary/5 p-3.5">
+          <div className="mb-1.5 flex items-center justify-between text-xs font-semibold text-primary">
+            <span>{strings.uploadProgressLabel}</span>
+            <span>{uploadProgress}%</span>
+          </div>
+          <div
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={uploadProgress}
+            className="h-2 w-full overflow-hidden rounded-full bg-white"
+          >
+            <div
+              className="h-full rounded-full bg-primary transition-all duration-200"
+              style={{ width: `${Math.max(4, uploadProgress)}%` }}
+            />
+          </div>
+        </div>
+      )}
 
       <div className="mt-6 space-y-3">
         {steps.map((label, idx) => {
@@ -84,6 +109,16 @@ export function ProcessingTimeline({
             className="min-h-[48px] flex-1 rounded-full bg-primary px-5 text-sm font-semibold text-white shadow-sm"
           >
             {strings.retry}
+          </button>
+        )}
+        {error && onTrySample && (
+          <button
+            type="button"
+            onClick={onTrySample}
+            className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-full border border-primary/30 bg-primary/5 px-5 text-sm font-semibold text-primary hover:bg-primary/10"
+          >
+            <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{strings.trySampleDocument}</span>
           </button>
         )}
         <button

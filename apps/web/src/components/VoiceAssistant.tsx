@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { AlertTriangle, CheckCircle2, Mic, MicOff, Send, Square, Volume2 } from 'lucide-react';
-import type { QuestionResponse, SupportedLanguage } from '@chitthi/shared';
+import { AlertTriangle, CheckCircle2, History, Mic, MicOff, Send, Square, Volume2 } from 'lucide-react';
+import type { ConversationTurn, QuestionResponse, SupportedLanguage } from '@chitthi/shared';
 import type { UIStrings } from '../i18n/translations';
 import { useVoiceInput } from '../hooks/useVoiceInput';
 import { api } from '../services/api';
@@ -33,7 +33,23 @@ export function VoiceAssistant({
   const [recognizedSpeech, setRecognizedSpeech] = useState('');
   const [asking, setAsking] = useState(false);
   const [latestResponse, setLatestResponse] = useState<QuestionResponse | null>(null);
+  const [history, setHistory] = useState<ConversationTurn[]>([]);
   const [qaError, setQaError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .getQuestionHistory(documentId)
+      .then((data) => {
+        if (active) setHistory(data.history ?? []);
+      })
+      .catch(() => {
+        // ignore history load errors
+      });
+    return () => {
+      active = false;
+    };
+  }, [documentId]);
 
   const {
     isListening,
@@ -100,6 +116,9 @@ export function VoiceAssistant({
     try {
       const res = await api.askQuestion(documentId, q, language);
       setLatestResponse(res);
+      if (res.history) {
+        setHistory(res.history);
+      }
       setQuestionText('');
       onSpeak(res.answerText);
     } catch (err) {
@@ -291,6 +310,36 @@ export function VoiceAssistant({
             </p>
           )}
         </motion.div>
+      )}
+
+      {history.length > 1 && (
+        <div className="rounded-card border border-stroke bg-white p-5 shadow-soft">
+          <div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-muted">
+            <History className="h-4 w-4" aria-hidden="true" />
+            <span>Session Conversation History ({history.length})</span>
+          </div>
+          <div className="space-y-3">
+            {history
+              .slice(0, -1)
+              .reverse()
+              .map((turn) => (
+                <div key={turn.id} className="rounded-2xl border border-stroke bg-canvas p-3.5 text-sm">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="font-semibold text-ink">Q: {turn.question}</p>
+                    <button
+                      type="button"
+                      onClick={() => onSpeak(turn.answerText)}
+                      className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full border border-stroke bg-white px-3 text-xs font-semibold text-primary"
+                    >
+                      <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{strings.listen}</span>
+                    </button>
+                  </div>
+                  <p className="mt-1.5 text-muted">{turn.answerText}</p>
+                </div>
+              ))}
+          </div>
+        </div>
       )}
     </div>
   );

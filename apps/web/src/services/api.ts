@@ -1,8 +1,10 @@
 import type {
   ApiResponse,
   CaregiverSummaryResponse,
+  ConversationTurn,
   DocumentSummary,
   ExplanationResponse,
+  HealthResponse,
   InstructionUpdateInput,
   QuestionResponse,
   SpeakResponse,
@@ -10,32 +12,113 @@ import type {
   TeachBackQuestionResponse,
   TeachBackVerifyResponse,
   TranscribeResponse,
+  UploadDocumentResponse,
 } from '@chitthi/shared';
 
-const BASE = '/api/v1';
+const rawBase = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env
+  ?.VITE_API_BASE_URL;
+const BASE = rawBase ? `${rawBase.replace(/\/$/, '')}/api/v1` : '/api/v1';
+
+export class ApiClientError extends Error {
+  constructor(
+    message: string,
+    public readonly code?: string,
+    public readonly status?: number
+  ) {
+    super(message);
+    this.name = 'ApiClientError';
+  }
+}
 
 async function unwrap<T>(res: Response): Promise<T> {
-  const json = (await res.json()) as ApiResponse<T>;
+  let json: ApiResponse<T> | null = null;
+  try {
+    json = (await res.json()) as ApiResponse<T>;
+  } catch {
+    throw new ApiClientError(
+      'Unable to reach the Chitthi server. Please make sure the backend is running.',
+      'NETWORK_OR_PROXY_ERROR',
+      res.status
+    );
+  }
   if (!res.ok || !json.success || json.data === null) {
-    throw new Error(json.error?.message || 'Request failed. Please try again.');
+    throw new ApiClientError(
+      json.error?.message || 'Request failed. Please try again.',
+      json.error?.code,
+      res.status
+    );
   }
   return json.data;
 }
 
 export const api = {
-  async uploadDocument(params: {
+  async getHealth(): Promise<HealthResponse> {
+    const res = await fetch(`${BASE}/health`);
+    return unwrap(res);
+  },
+
+  uploadDocument(params: {
     file?: File;
     language: SupportedLanguage;
     demoMode: boolean;
-  }): Promise<{ documentId: string; filename: string; demoMode: boolean }> {
+    onProgress?: (percent: number) => void;
+  }): Promise<UploadDocumentResponse> {
     const form = new FormData();
     form.append('language', params.language);
     form.append('demoMode', String(params.demoMode));
     if (params.file) {
       form.append('file', params.file);
     }
-    const res = await fetch(`${BASE}/documents`, { method: 'POST', body: form });
-    return unwrap(res);
+
+    return new Promise<UploadDocumentResponse>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `${BASE}/documents`);
+
+      xhr.upload.onprogress = (event) => {
+        if (!params.onProgress) return;
+        if (event.lengthComputable && event.total > 0) {
+          params.onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)));
+        }
+      };
+
+      xhr.onload = () => {
+        try {
+          const json = JSON.parse(xhr.responseText) as ApiResponse<UploadDocumentResponse>;
+          if (xhr.status >= 200 && xhr.status < 300 && json.success && json.data !== null) {
+            params.onProgress?.(100);
+            resolve(json.data);
+            return;
+          }
+          reject(
+            new ApiClientError(
+              json.error?.message || 'Upload failed. Please check the file and try again.',
+              json.error?.code,
+              xhr.status
+            )
+          );
+        } catch {
+          reject(
+            new ApiClientError(
+              'Unable to reach the Chitthi server. Please make sure the backend is running.',
+              'NETWORK_OR_PROXY_ERROR',
+              xhr.status
+            )
+          );
+        }
+      };
+
+      xhr.onerror = () => {
+        reject(
+          new ApiClientError(
+            'Network error while uploading the document. Please check your connection.',
+            'NETWORK_ERROR',
+            0
+          )
+        );
+      };
+
+      xhr.send(form);
+    });
   },
 
   async processDocument(documentId: string, language: SupportedLanguage): Promise<DocumentSummary> {
@@ -100,6 +183,11 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ documentId, question, language }),
     });
+    return unwrap(res);
+  },
+
+  async getQuestionHistory(documentId: string): Promise<{ history: ConversationTurn[] }> {
+    const res = await fetch(`${BASE}/documents/${documentId}/questions`);
     return unwrap(res);
   },
 

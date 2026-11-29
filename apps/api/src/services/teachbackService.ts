@@ -9,6 +9,35 @@ import type {
 import { documentStore } from '../storage/documentStore.js';
 import { getConfirmedFacts } from './qaService.js';
 
+const DISTRACTOR_POOLS: Record<SupportedLanguage, Record<'timing' | 'dosage' | 'duration', string[]>> = {
+  'en-IN': {
+    timing: ['Before breakfast', 'After food', 'At bedtime', 'Only when needed'],
+    dosage: ['1 tablet', '2 tablets', 'Half tablet', '5 ml'],
+    duration: ['3 days', '5 days', '7 days', '14 days'],
+  },
+  'ta-IN': {
+    timing: ['காலை உணவுக்கு முன்', 'உணவுக்குப் பிறகு', 'இரவு தூங்கும் முன்', 'தேவைப்படும்போது மட்டும்'],
+    dosage: ['1 மாத்திரை', '2 மாத்திரைகள்', 'அரை மாத்திரை', '5 மிலி'],
+    duration: ['3 நாட்கள்', '5 நாட்கள்', '7 நாட்கள்', '14 நாட்கள்'],
+  },
+  'hi-IN': {
+    timing: ['सुबह खाली पेट', 'खाने के बाद', 'रात को सोते समय', 'केवल आवश्यकता होने पर'],
+    dosage: ['1 गोली', '2 गोलियाँ', 'आधी गोली', '5 मिली'],
+    duration: ['3 दिन', '5 दिन', '7 दिन', '14 दिन'],
+  },
+};
+
+function buildMultipleChoiceOptions(
+  expectedValue: string,
+  field: 'timing' | 'dosage' | 'duration',
+  language: SupportedLanguage
+): string[] {
+  const pool = DISTRACTOR_POOLS[language][field];
+  const normalizedExpected = expectedValue.trim().toLowerCase();
+  const distractors = pool.filter((opt) => opt.toLowerCase() !== normalizedExpected).slice(0, 2);
+  return [expectedValue, ...distractors];
+}
+
 export function createTeachBackQuestion(params: {
   documentId: string;
   instructions: MedicalInstruction[];
@@ -18,26 +47,37 @@ export function createTeachBackQuestion(params: {
   const { documentId, instructions, language, demoMode } = params;
   const confirmed = getConfirmedFacts(instructions);
 
-  // Pick a confirmed medicine instruction with timing or dosage or duration
-  const candidate = confirmed.find(
-    (f) => f.type === 'medicine' && (f.fields.timing || f.fields.dosage || f.fields.duration)
-  );
+  const candidates: Array<{
+    instructionId: string;
+    medName: string;
+    field: 'timing' | 'dosage' | 'duration';
+    expectedValue: string;
+  }> = [];
 
-  if (!candidate) {
+  for (const fact of confirmed) {
+    if (fact.type !== 'medicine') continue;
+    const medName = fact.fields.medicineName || 'this medicine';
+    if (fact.fields.timing) {
+      candidates.push({ instructionId: fact.instructionId, medName, field: 'timing', expectedValue: fact.fields.timing });
+    }
+    if (fact.fields.dosage) {
+      candidates.push({ instructionId: fact.instructionId, medName, field: 'dosage', expectedValue: fact.fields.dosage });
+    }
+    if (fact.fields.duration) {
+      candidates.push({ instructionId: fact.instructionId, medName, field: 'duration', expectedValue: fact.fields.duration });
+    }
+  }
+
+  if (candidates.length === 0) {
     return null;
   }
 
-  let field: EditableFieldKey = 'timing';
-  let expectedValue = candidate.fields.timing || '';
-  if (!expectedValue && candidate.fields.dosage) {
-    field = 'dosage';
-    expectedValue = candidate.fields.dosage;
-  } else if (!expectedValue && candidate.fields.duration) {
-    field = 'duration';
-    expectedValue = candidate.fields.duration;
-  }
+  const completedKeys = documentStore.getCompletedTeachBacks(documentId);
+  const chosen =
+    candidates.find((c) => !completedKeys.has(`${c.instructionId}:${c.field}`)) ??
+    candidates[completedKeys.size % candidates.length];
 
-  const medName = candidate.fields.medicineName || 'this medicine';
+  const { instructionId, medName, field, expectedValue } = chosen;
   const questionId = `tbq_${crypto.randomBytes(6).toString('hex')}`;
 
   const questionTemplates: Record<SupportedLanguage, Record<string, string>> = {
@@ -59,12 +99,13 @@ export function createTeachBackQuestion(params: {
   };
 
   const questionText = questionTemplates[language][field];
+  const options = buildMultipleChoiceOptions(expectedValue, field, language);
 
   // Expected value stays strictly server-side
   documentStore.saveTeachBackQuestion({
     questionId,
     documentId,
-    instructionId: candidate.instructionId,
+    instructionId,
     field,
     questionText,
     expectedValue,
@@ -74,9 +115,12 @@ export function createTeachBackQuestion(params: {
 
   return {
     questionId,
-    instructionId: candidate.instructionId,
+    instructionId,
     field,
     questionText,
+    options,
+    completedCount: completedKeys.size,
+    totalCount: candidates.length,
     demoMode,
   };
 }
@@ -171,6 +215,10 @@ export function verifyTeachBackAnswer(params: {
   }
 
   if (isMatch) {
+    const completedCount = documentStore.markTeachBackCompleted(
+      stored.documentId,
+      `${stored.instructionId}:${stored.field}`
+    );
     return {
       result: 'correct',
       feedback:
@@ -179,6 +227,7 @@ export function verifyTeachBackAnswer(params: {
           : language === 'hi-IN'
           ? `बिल्कुल सही! दस्तावेज़ में "${stored.expectedValue}" ही लिखा है।`
           : `That matches your document (${stored.expectedValue}). Great job checking carefully!`,
+      completedCount,
       demoMode,
     };
   }

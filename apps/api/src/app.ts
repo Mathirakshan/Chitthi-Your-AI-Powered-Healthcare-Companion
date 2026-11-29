@@ -3,15 +3,21 @@ import cors from 'cors';
 import rateLimit from 'express-rate-limit';
 import multer from 'multer';
 import { apiRouter } from './routes/apiRoutes.js';
+import { UnsupportedFileError } from './utils/fileValidation.js';
 import { createRequestId, sendError } from './utils/response.js';
 
 export function createApp() {
   const app = express();
 
-  const allowedOrigin = process.env.WEB_ORIGIN || 'http://localhost:5173';
+  const rawOrigin = process.env.WEB_ORIGIN || 'http://localhost:5173';
+  const allowedOrigins = rawOrigin
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+
   app.use(
     cors({
-      origin: allowedOrigin,
+      origin: allowedOrigins.length <= 1 ? allowedOrigins[0] || 'http://localhost:5173' : allowedOrigins,
       methods: ['GET', 'POST', 'PATCH', 'DELETE'],
     })
   );
@@ -34,11 +40,18 @@ export function createApp() {
 
   app.use('/api/v1', apiRouter);
 
-  // Safe error handler (handles Multer size errors & unexpected errors without leaking stack traces)
+  // Safe error handler (handles Multer upload errors & unexpected errors without leaking stack traces)
   app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
     const requestId = (req as Request & { requestId?: string }).requestId || createRequestId();
-    if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
-      return sendError(res, 'FILE_TOO_LARGE', 'File exceeds the 10 MB limit.', requestId, 400);
+    if (err instanceof UnsupportedFileError) {
+      return sendError(res, 'UNSUPPORTED_FILE', err.message, requestId, 400);
+    }
+    if (err instanceof multer.MulterError) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        const maxMb = Math.max(1, Number(process.env.MAX_UPLOAD_MB || 10));
+        return sendError(res, 'FILE_TOO_LARGE', `File exceeds the ${maxMb} MB limit.`, requestId, 400);
+      }
+      return sendError(res, 'UPLOAD_ERROR', 'Invalid file upload request.', requestId, 400);
     }
     return sendError(res, 'INTERNAL_ERROR', 'Something went wrong. Please try again.', requestId, 500);
   });

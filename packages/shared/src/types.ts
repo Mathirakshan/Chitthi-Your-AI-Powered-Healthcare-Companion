@@ -14,6 +14,7 @@ export interface ExtractedField {
 
 export type EditableFieldKey =
   | 'medicineName'
+  | 'strength'
   | 'dosage'
   | 'frequency'
   | 'timing'
@@ -21,16 +22,35 @@ export type EditableFieldKey =
   | 'precautions'
   | 'followUp';
 
+export interface SourceImageEvidence {
+  pageNumber: number;
+  mimeType: string;
+  width?: number;
+  height?: number;
+  dataUrl: string;
+}
+
+export interface DoctorDetails {
+  doctorName?: string;
+  clinicName?: string;
+  patientName?: string;
+  patientAge?: string;
+  date?: string;
+  diagnosis?: string;
+}
+
 export interface MedicalInstruction {
   id: string;
   type: InstructionType;
   medicineName: ExtractedField;
+  strength?: ExtractedField;
   dosage: ExtractedField;
   frequency: ExtractedField;
   timing: ExtractedField;
   duration: ExtractedField;
   precautions: ExtractedField;
   followUp: ExtractedField;
+  confidence?: number;
   issues: string[];
   reviewStatus: 'needs_review' | 'confirmed' | 'rejected';
   confirmedFields: EditableFieldKey[];
@@ -43,18 +63,70 @@ export type ProcessingStatus =
   | 'confirmed'
   | 'failed';
 
+export interface ExtractedPage {
+  pageNumber: number;
+  text: string;
+}
+
+export type ExtractionMethod = 'pdf-text' | 'ocr' | 'demo';
+
+export interface DocumentMetadata {
+  filename: string;
+  mimeType: string;
+  fileSizeBytes: number;
+  pageCount: number;
+  extractionMethod: ExtractionMethod;
+  ocrProvider: string;
+  characterCount: number;
+  processedAt?: string;
+}
+
 export interface DocumentSummary {
   id: string;
   filename: string;
   mimeType: string;
+  fileSizeBytes: number;
   pageCount: number;
   language: SupportedLanguage;
   demoMode: boolean;
   processingStatus: ProcessingStatus;
+  extractedText: string;
+  pages: ExtractedPage[];
+  metadata: DocumentMetadata;
+  doctorDetails?: DoctorDetails;
+  sourceImages?: SourceImageEvidence[];
   instructions: MedicalInstruction[];
   documentWarnings: string[];
   createdAt: string;
   expiresAt: string;
+}
+
+export interface UploadDocumentResponse {
+  documentId: string;
+  filename: string;
+  mimeType: string;
+  fileSizeBytes: number;
+  status: ProcessingStatus;
+  pageCount: number;
+  demoMode: boolean;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface HealthResponse {
+  status: 'ok';
+  service: string;
+  timestamp: string;
+  ocr: {
+    activeProvider: string | null;
+    availableProviders: string[];
+    pdfTextExtraction: boolean;
+    demoFallbackAvailable: boolean;
+  };
+  limits: {
+    maxUploadBytes: number;
+    maxPdfPages: number;
+  };
 }
 
 export interface ApiError {
@@ -84,6 +156,8 @@ export interface InstructionUpdateInput {
 export interface ExplanationSection {
   title: string;
   text: string;
+  originalInstruction?: string;
+  unclearNotes?: string[];
   instructionIds: string[];
   sourceQuotes: string[];
 }
@@ -101,6 +175,17 @@ export type AnswerStatus =
   | 'needs_confirmation'
   | 'needs_clinician';
 
+export interface ConversationTurn {
+  id: string;
+  question: string;
+  answerText: string;
+  answerStatus: AnswerStatus;
+  sourceSnippets: string[];
+  needsClinician: boolean;
+  language: SupportedLanguage;
+  createdAt: string;
+}
+
 export interface QuestionResponse {
   answerText: string;
   answerStatus: AnswerStatus;
@@ -108,6 +193,7 @@ export interface QuestionResponse {
   sourceSnippets: string[];
   needsClinician: boolean;
   demoMode: boolean;
+  history?: ConversationTurn[];
 }
 
 export interface TranscribeResponse {
@@ -129,6 +215,9 @@ export interface TeachBackQuestionResponse {
   instructionId: string;
   field: EditableFieldKey;
   questionText: string;
+  options?: string[];
+  completedCount?: number;
+  totalCount?: number;
   demoMode: boolean;
 }
 
@@ -141,6 +230,8 @@ export type TeachBackResult =
 export interface TeachBackVerifyResponse {
   result: TeachBackResult;
   feedback: string;
+  completedCount?: number;
+  totalCount?: number;
   demoMode: boolean;
 }
 

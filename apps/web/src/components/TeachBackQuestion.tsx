@@ -94,6 +94,11 @@ export function TeachBackQuestion({
         </div>
         <h1 className="mt-2 text-xl font-bold text-ink sm:text-2xl">{strings.teachBackHeader}</h1>
         <p className="mt-1 text-sm text-muted">{strings.teachBackSubheader}</p>
+        {question?.totalCount && question.totalCount > 0 ? (
+          <span className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-xs font-semibold text-primary">
+            Completed: {result?.completedCount ?? question.completedCount ?? 0} / {question.totalCount}
+          </span>
+        ) : null}
       </div>
 
       {!question && loading && (
@@ -137,7 +142,10 @@ export function TeachBackQuestion({
 
           {/* Large Tap Options */}
           <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            {strings.quickOptions.map((opt) => (
+            {(question.options && question.options.length > 0
+              ? question.options
+              : strings.quickOptions
+            ).map((opt) => (
               <button
                 key={opt}
                 type="button"

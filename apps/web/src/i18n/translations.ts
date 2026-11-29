@@ -26,6 +26,7 @@ export interface UIStrings {
   pageLabel: string;
   fieldLabels: {
     medicineName: string;
+    strength: string;
     dosage: string;
     frequency: string;
     timing: string;
@@ -106,6 +107,43 @@ export interface UIStrings {
     success: string;
     warning: string;
   };
+  uploadProgressLabel: string;
+  extractedTextTitle: string;
+  extractedTextEmpty: string;
+  showFullText: string;
+  hideFullText: string;
+  copyText: string;
+  noStructuredInstructionsNotice: string;
+  metadataLabels: {
+    pages: string;
+    method: string;
+    provider: string;
+    characters: string;
+    methodPdfText: string;
+    methodOcr: string;
+    methodDemo: string;
+  };
+  reviewActions: {
+    edit: string;
+    doneEditing: string;
+    resetToAi: string;
+    aiExtractedTag: string;
+    editedByYouTag: string;
+    confirmMedicine: string;
+    medicineConfirmed: string;
+    saveProgress: string;
+    savedSuccess: string;
+    saving: string;
+    confirmAtLeastOneHint: string;
+    missingFieldHint: string;
+    unclearFieldHint: string;
+    confirmedCountLabel: string;
+  };
+  yourInstructionsExplainedTitle: string;
+  originalInstructionLabel: string;
+  simplifiedExplanationLabel: string;
+  playAll: string;
+  explanationErrorMsg: string;
 }
 
 export const TRANSLATIONS: Record<SupportedLanguage, UIStrings> = {
@@ -139,11 +177,12 @@ export const TRANSLATIONS: Record<SupportedLanguage, UIStrings> = {
     pageLabel: 'Page',
     fieldLabels: {
       medicineName: 'Medicine',
+      strength: 'Strength',
       dosage: 'Dosage',
       frequency: 'How often',
       timing: 'When / Meal timing',
       duration: 'How long',
-      precautions: 'Precautions',
+      precautions: 'Instructions & precautions',
       followUp: 'Follow-up',
     },
     voiceHeader: 'Your care instructions',
@@ -224,6 +263,44 @@ export const TRANSLATIONS: Record<SupportedLanguage, UIStrings> = {
       success: 'Understood',
       warning: 'Needs attention',
     },
+    uploadProgressLabel: 'Uploading file',
+    extractedTextTitle: 'Extracted document text',
+    extractedTextEmpty: 'No readable text was extracted from this document.',
+    showFullText: 'Show full text',
+    hideFullText: 'Collapse text',
+    copyText: 'Copy text',
+    noStructuredInstructionsNotice:
+      'No structured medicine cards were parsed automatically. Please review the extracted document text above and confirm details with your doctor or hospital.',
+    metadataLabels: {
+      pages: 'Pages',
+      method: 'Extraction',
+      provider: 'Source engine',
+      characters: 'Characters',
+      methodPdfText: 'PDF text',
+      methodOcr: 'Scanned OCR',
+      methodDemo: 'Demo sample',
+    },
+    reviewActions: {
+      edit: 'Edit',
+      doneEditing: 'Done',
+      resetToAi: 'Reset to AI text',
+      aiExtractedTag: 'AI-extracted',
+      editedByYouTag: 'Edited by you',
+      confirmMedicine: 'Confirm this instruction',
+      medicineConfirmed: 'Instruction confirmed',
+      saveProgress: 'Save progress',
+      savedSuccess: 'Confirmed details saved.',
+      saving: 'Saving...',
+      confirmAtLeastOneHint: 'Confirm at least one field or instruction before continuing.',
+      missingFieldHint: 'Missing in document — enter only if written on your copy',
+      unclearFieldHint: 'Unclear in document — edit or check with your doctor before confirming',
+      confirmedCountLabel: 'Confirmed fields',
+    },
+    yourInstructionsExplainedTitle: 'Your Instructions Explained',
+    originalInstructionLabel: 'Original instruction',
+    simplifiedExplanationLabel: 'Simplified explanation',
+    playAll: 'Play All',
+    explanationErrorMsg: 'Could not generate your explanation right now. Please try again.',
   },
   'ta-IN': {
     appTitle: 'சித்தி (Chitthi)',
@@ -255,11 +332,12 @@ export const TRANSLATIONS: Record<SupportedLanguage, UIStrings> = {
     pageLabel: 'பக்கம்',
     fieldLabels: {
       medicineName: 'மருந்து',
+      strength: 'அளவு வலிமை (Strength)',
       dosage: 'அளவு',
       frequency: 'எத்தனை முறை',
       timing: 'எப்போது / உணவு நேரம்',
       duration: 'எத்தனை நாட்கள்',
-      precautions: 'கவனிக்க வேண்டியவை',
+      precautions: 'வழிமுறைகள் & கவனிக்க வேண்டியவை',
       followUp: 'தொடர் பரிசோதனை',
     },
     voiceHeader: 'உங்கள் மருத்துவ வழிமுறைகள்',
@@ -340,6 +418,44 @@ export const TRANSLATIONS: Record<SupportedLanguage, UIStrings> = {
       success: 'சரியாகப் புரிந்தது',
       warning: 'கவனம் தேவை',
     },
+    uploadProgressLabel: 'கோப்பு பதிவேற்றப்படுகிறது',
+    extractedTextTitle: 'ஆவணத்திலிருந்து எடுக்கப்பட்ட உரை',
+    extractedTextEmpty: 'இந்த ஆவணத்திலிருந்து படிக்கக்கூடிய உரை எதுவும் கிடைக்கவில்லை.',
+    showFullText: 'முழு உரையையும் காட்டு',
+    hideFullText: 'உரையைச் சுருக்கு',
+    copyText: 'உரையை நகலெடு',
+    noStructuredInstructionsNotice:
+      'மருந்து அட்டைகள் தானாகப் பிரிக்கப்படவில்லை. மேலே உள்ள ஆவண உரையைப் பார்த்து, தெளிவற்ற விவரங்களை உங்கள் மருத்துவரிடம் உறுதிப்படுத்தவும்.',
+    metadataLabels: {
+      pages: 'பக்கங்கள்',
+      method: 'பிரித்தெடுப்பு',
+      provider: 'மூல இயந்திரம்',
+      characters: 'எழுத்துகள்',
+      methodPdfText: 'PDF உரை',
+      methodOcr: 'ஸ்கேன் OCR',
+      methodDemo: 'மாதிரி ஆவணம்',
+    },
+    reviewActions: {
+      edit: 'திருத்து',
+      doneEditing: 'முடிந்தது',
+      resetToAi: 'AI உரைக்கு மீட்டமை',
+      aiExtractedTag: 'AI எடுத்தது',
+      editedByYouTag: 'நீங்கள் திருத்தியது',
+      confirmMedicine: 'இந்த வழிமுறையை உறுதிப்படுத்து',
+      medicineConfirmed: 'வழிமுறை உறுதிப்படுத்தப்பட்டது',
+      saveProgress: 'சேமிக்கவும்',
+      savedSuccess: 'உறுதிப்படுத்தப்பட்ட விவரங்கள் சேமிக்கப்பட்டன.',
+      saving: 'சேமிக்கிறது...',
+      confirmAtLeastOneHint: 'தொடர்வதற்கு முன் குறைந்தது ஒரு தகவலையாவது உறுதிப்படுத்தவும்.',
+      missingFieldHint: 'ஆவணத்தில் இல்லை — உங்கள் நகலில் இருந்தால் மட்டும் உள்ளிடவும்',
+      unclearFieldHint: 'ஆவணத்தில் தெளிவாக இல்லை — உறுதிப்படுத்தும் முன் திருத்தவும் அல்லது மருத்துவரிடம் கேட்கவும்',
+      confirmedCountLabel: 'உறுதிப்படுத்தப்பட்டவை',
+    },
+    yourInstructionsExplainedTitle: 'உங்கள் வழிமுறைகளின் எளிய விளக்கம்',
+    originalInstructionLabel: 'ஆவணத்தில் உள்ள வழிமுறை',
+    simplifiedExplanationLabel: 'எளிய விளக்கம்',
+    playAll: 'அனைத்தையும் கேட்கவும்',
+    explanationErrorMsg: 'இப்போது விளக்கத்தை உருவாக்க முடியவில்லை. தயவுசெய்து மீண்டும் முயற்சிக்கவும்.',
   },
   'hi-IN': {
     appTitle: 'चिट्ठी (Chitthi)',
@@ -371,11 +487,12 @@ export const TRANSLATIONS: Record<SupportedLanguage, UIStrings> = {
     pageLabel: 'पृष्ठ',
     fieldLabels: {
       medicineName: 'दवा का नाम',
+      strength: 'ताकत (Strength)',
       dosage: 'खुराक (मात्रा)',
       frequency: 'कितनी बार',
       timing: 'कब / भोजन का समय',
       duration: 'कितने दिन',
-      precautions: 'सावधानियाँ',
+      precautions: 'निर्देश और सावधानियाँ',
       followUp: 'अगली जाँच',
     },
     voiceHeader: 'आपके देखभाल निर्देश',
@@ -456,5 +573,43 @@ export const TRANSLATIONS: Record<SupportedLanguage, UIStrings> = {
       success: 'सही समझा',
       warning: 'ध्यान आवश्यक',
     },
+    uploadProgressLabel: 'फ़ाइल अपलोड हो रही है',
+    extractedTextTitle: 'दस्तावेज़ से निकाला गया टेक्स्ट',
+    extractedTextEmpty: 'इस दस्तावेज़ से कोई पठनीय टेक्स्ट नहीं निकाला जा सका।',
+    showFullText: 'पूरा टेक्स्ट देखें',
+    hideFullText: 'टेक्स्ट समेटें',
+    copyText: 'टेक्स्ट कॉपी करें',
+    noStructuredInstructionsNotice:
+      'दवाइयों के कार्ड स्वचालित रूप से अलग नहीं किए जा सके। कृपया ऊपर दिए गए टेक्स्ट को देखें और अस्पष्ट जानकारी अपने डॉक्टर या अस्पताल से पुष्टि करें।',
+    metadataLabels: {
+      pages: 'पृष्ठ',
+      method: 'निष्कर्षण',
+      provider: 'स्रोत इंजन',
+      characters: 'अक्षर',
+      methodPdfText: 'PDF टेक्स्ट',
+      methodOcr: 'स्कैन OCR',
+      methodDemo: 'नमूना दस्तावेज़',
+    },
+    reviewActions: {
+      edit: 'संपादित करें',
+      doneEditing: 'हो गया',
+      resetToAi: 'AI टेक्स्ट पर रीसेट करें',
+      aiExtractedTag: 'AI द्वारा निकाला गया',
+      editedByYouTag: 'आपके द्वारा संपादित',
+      confirmMedicine: 'इस निर्देश की पुष्टि करें',
+      medicineConfirmed: 'निर्देश की पुष्टि हो गई',
+      saveProgress: 'प्रगति सहेजें',
+      savedSuccess: 'पुष्टि किए गए विवरण सहेजे गए।',
+      saving: 'सहेजा जा रहा है...',
+      confirmAtLeastOneHint: 'आगे बढ़ने से पहले कम से कम एक विवरण की पुष्टि करें।',
+      missingFieldHint: 'दस्तावेज़ में नहीं मिला — केवल अपनी प्रति में लिखा होने पर ही भरें',
+      unclearFieldHint: 'दस्तावेज़ में अस्पष्ट — पुष्टि करने से पहले संपादित करें या डॉक्टर से पूछें',
+      confirmedCountLabel: 'पुष्टि किए गए विवरण',
+    },
+    yourInstructionsExplainedTitle: 'आपके निर्देशों की सरल व्याख्या',
+    originalInstructionLabel: 'मूल निर्देश',
+    simplifiedExplanationLabel: 'सरल व्याख्या',
+    playAll: 'सभी सुनें',
+    explanationErrorMsg: 'अभी व्याख्या तैयार नहीं हो सकी। कृपया फिर से प्रयास करें।',
   },
 };

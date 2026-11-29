@@ -1,5 +1,14 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Mic, Pause, Play, RotateCcw, Volume2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Loader2,
+  Mic,
+  Pause,
+  Play,
+  RotateCcw,
+  Volume2,
+} from 'lucide-react';
 import type {
   DocumentSummary,
   ExplanationResponse,
@@ -15,11 +24,14 @@ interface ExplanationPageProps {
   document: DocumentSummary;
   language: SupportedLanguage;
   explanation: ExplanationResponse;
+  explanationError?: string | null;
+  explanationLoading?: boolean;
   strings: UIStrings;
   isSpeaking: boolean;
   audioLevel?: number;
   audioBands?: number[];
   onChangeLanguage: (lang: SupportedLanguage) => void;
+  onRetryExplanation?: () => void;
   onSpeak: (text: string, rate?: number) => void;
   onStopSpeaking: () => void;
   onGoToAssistant: () => void;
@@ -30,18 +42,21 @@ export function ExplanationPage({
   document,
   language,
   explanation,
+  explanationError = null,
+  explanationLoading = false,
   strings,
   isSpeaking,
   audioLevel = 0,
   audioBands,
   onChangeLanguage,
+  onRetryExplanation,
   onSpeak,
   onStopSpeaking,
   onGoToAssistant,
   onGoToTeachBack,
 }: ExplanationPageProps) {
   const [activeCardIdx, setActiveCardIdx] = useState<number | null>(null);
-  const robotState = isSpeaking ? 'speaking' : 'idle';
+  const robotState = explanationError ? 'warning' : isSpeaking ? 'speaking' : 'idle';
 
   useEffect(() => {
     if (!isSpeaking) {
@@ -64,9 +79,42 @@ export function ExplanationPage({
         <LanguageSelector language={language} onChange={onChangeLanguage} variant="header" />
       </div>
 
+      {explanationError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-danger/30 bg-red-50 p-4 text-sm text-danger"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+            <span>{explanationError}</span>
+          </div>
+          {onRetryExplanation && (
+            <button
+              type="button"
+              onClick={onRetryExplanation}
+              className="min-h-[40px] rounded-full bg-danger px-4 text-xs font-semibold text-white"
+            >
+              {strings.retry}
+            </button>
+          )}
+        </div>
+      )}
+
       <div className="grid gap-6 lg:grid-cols-3">
-        {/* Left/Main: Simple Language Instruction Cards */}
+        {/* Left/Main: Your Instructions Explained */}
         <div className="min-w-0 space-y-4 lg:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-xl font-extrabold text-ink sm:text-2xl">
+              {strings.yourInstructionsExplainedTitle}
+            </h2>
+            {explanationLoading && (
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                <span>{strings.processingSteps[2]}</span>
+              </span>
+            )}
+          </div>
+
           <div className="flex flex-wrap gap-2">
             {!isSpeaking ? (
               <button
@@ -78,7 +126,7 @@ export function ExplanationPage({
                 className="inline-flex min-h-[46px] items-center gap-2 rounded-full bg-primary px-5 text-sm font-bold text-white shadow-glow"
               >
                 <Play className="h-4 w-4" aria-hidden="true" />
-                <span>{strings.listen}</span>
+                <span>{strings.playAll}</span>
               </button>
             ) : (
               <button
@@ -121,6 +169,8 @@ export function ExplanationPage({
 
           {explanation.sections.map((sec, idx) => {
             const playingThis = isSpeaking && activeCardIdx === idx;
+            const originalText = sec.originalInstruction || sec.sourceQuotes[0];
+
             return (
               <div
                 key={idx}
@@ -131,9 +181,9 @@ export function ExplanationPage({
                 }`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-2.5">
-                  <h2 className="min-w-0 flex-1 break-words text-lg font-bold text-ink">
+                  <h3 className="min-w-0 flex-1 break-words text-lg font-bold text-ink">
                     {sec.title}
-                  </h2>
+                  </h3>
                   <button
                     type="button"
                     onClick={() => {
@@ -165,13 +215,33 @@ export function ExplanationPage({
                   </button>
                 </div>
 
-                <p className="mt-2 break-words text-base leading-relaxed text-ink/90">{sec.text}</p>
+                {originalText && (
+                  <div className="mt-3 rounded-xl border border-stroke bg-canvas px-3.5 py-2.5 text-xs text-muted">
+                    <span className="font-bold uppercase tracking-wide text-ink/70">
+                      {strings.originalInstructionLabel}:{' '}
+                    </span>
+                    <span className="break-words">{originalText}</span>
+                  </div>
+                )}
 
-                {sec.sourceQuotes.length > 0 && (
-                  <p className="mt-3 break-words text-xs text-muted">
-                    <span className="font-semibold">{strings.sourceLabel}:</span> “
-                    {sec.sourceQuotes[0]}”
+                <div className="mt-3">
+                  <p className="text-xs font-bold uppercase tracking-wide text-primary">
+                    {strings.simplifiedExplanationLabel}
                   </p>
+                  <p className="mt-1 break-words text-base leading-relaxed text-ink/95">
+                    {sec.text}
+                  </p>
+                </div>
+
+                {sec.unclearNotes && sec.unclearNotes.length > 0 && (
+                  <div className="mt-3 space-y-1 rounded-xl border border-warning/35 bg-amber-50 p-3 text-xs font-medium text-amber-900">
+                    {sec.unclearNotes.map((note, noteIdx) => (
+                      <p key={noteIdx} className="flex items-start gap-2">
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" aria-hidden="true" />
+                        <span>{note}</span>
+                      </p>
+                    ))}
+                  </div>
                 )}
               </div>
             );

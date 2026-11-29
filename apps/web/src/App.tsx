@@ -31,7 +31,10 @@ function ChitthiAppRouter() {
 
   const [document, setDocument] = useState<DocumentSummary | null>(null);
   const [explanation, setExplanation] = useState<ExplanationResponse | null>(null);
+  const [explanationError, setExplanationError] = useState<string | null>(null);
+  const [explanationLoading, setExplanationLoading] = useState(false);
   const [processingStep, setProcessingStep] = useState(0);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [processingError, setProcessingError] = useState<string | null>(null);
   const [lastUploadArgs, setLastUploadArgs] = useState<{ file?: File; demoMode: boolean } | null>(
     null
@@ -84,6 +87,24 @@ function ChitthiAppRouter() {
     }
   }, []);
 
+  const refreshExplanation = useCallback(
+    async (docId: string, lang: SupportedLanguage) => {
+      setExplanationLoading(true);
+      setExplanationError(null);
+      try {
+        const updatedExp = await api.getExplanation(docId, lang);
+        setExplanation(updatedExp);
+      } catch (err) {
+        setExplanationError(
+          err instanceof Error ? err.message : TRANSLATIONS[lang].explanationErrorMsg
+        );
+      } finally {
+        setExplanationLoading(false);
+      }
+    },
+    []
+  );
+
   const handleLanguageChange = async (newLang: SupportedLanguage) => {
     if (newLang === language) return;
     stop();
@@ -91,8 +112,7 @@ function ChitthiAppRouter() {
     setLanguage(newLang);
 
     if (document && explanation) {
-      const updatedExp = await api.getExplanation(document.id, newLang).catch(() => null);
-      if (updatedExp) setExplanation(updatedExp);
+      await refreshExplanation(document.id, newLang);
       await loadTeachBack(document.id, newLang).catch(() => {});
     }
   };
@@ -102,25 +122,37 @@ function ChitthiAppRouter() {
     navigate('/app/processing');
     setProcessingError(null);
     setProcessingStep(0);
+    setUploadProgress(0);
 
     try {
       const uploaded = await api.uploadDocument({
         file: args.file,
         language,
         demoMode: args.demoMode,
+        onProgress: (percent) => setUploadProgress(percent),
       });
+      setUploadProgress(100);
       setProcessingStep(1);
 
       const processed = await api.processDocument(uploaded.documentId, language);
-      setProcessingStep(3);
+      setProcessingStep(2);
       setDocument(processed);
+      setExplanation(null);
+      setTbQuestion(null);
 
       setTimeout(() => {
+        setProcessingStep(3);
         navigate('/app/review');
-      }, 450);
+      }, 350);
     } catch (err) {
       setProcessingError(err instanceof Error ? err.message : 'Failed to process document.');
     }
+  };
+
+  const handleSaveProgress = async (updates: InstructionUpdateInput[]) => {
+    if (!document) return;
+    const updated = await api.updateInstructions(document.id, updates);
+    setDocument(updated);
   };
 
   const handleSaveReview = async (updates: InstructionUpdateInput[]) => {
@@ -217,10 +249,12 @@ function ChitthiAppRouter() {
                 element={
                   <ProcessingTimeline
                     activeStep={processingStep}
+                    uploadProgress={uploadProgress}
                     error={processingError}
                     strings={strings}
                     onCancel={() => navigate('/app')}
                     onRetry={() => lastUploadArgs && runDocumentFlow(lastUploadArgs)}
+                    onTrySample={() => runDocumentFlow({ demoMode: true })}
                   />
                 }
               />
@@ -237,6 +271,7 @@ function ChitthiAppRouter() {
                       audioBands={speechAudioBands}
                       onSpeak={(text) => speak(text, language)}
                       onStopSpeaking={stop}
+                      onSaveProgress={handleSaveProgress}
                       onSaveAndContinue={handleSaveReview}
                     />
                   ) : (
@@ -253,11 +288,14 @@ function ChitthiAppRouter() {
                       document={document}
                       language={language}
                       explanation={explanation}
+                      explanationError={explanationError}
+                      explanationLoading={explanationLoading}
                       strings={strings}
                       isSpeaking={isSpeaking}
                       audioLevel={speechAudioLevel}
                       audioBands={speechAudioBands}
                       onChangeLanguage={handleLanguageChange}
+                      onRetryExplanation={() => refreshExplanation(document.id, language)}
                       onSpeak={(text, rate) => speak(text, language, rate)}
                       onStopSpeaking={stop}
                       onGoToAssistant={() => {
