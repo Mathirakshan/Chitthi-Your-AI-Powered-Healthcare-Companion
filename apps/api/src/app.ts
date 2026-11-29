@@ -12,7 +12,7 @@ export function createApp() {
   const rawOrigin = process.env.WEB_ORIGIN || 'http://localhost:5173';
   const allowedOrigins = rawOrigin
     .split(',')
-    .map((o) => o.trim())
+    .map((o) => o.trim().replace(/\/$/, ''))
     .filter(Boolean);
 
   app.use(
