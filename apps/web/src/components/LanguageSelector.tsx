@@ -5,6 +5,7 @@ interface LanguageSelectorProps {
   onChange: (lang: SupportedLanguage) => void;
   compact?: boolean;
   variant?: 'card' | 'pill' | 'sidebar' | 'header';
+  disabled?: boolean;
 }
 
 const SHORT_LABELS: Record<SupportedLanguage, string> = {
@@ -18,6 +19,7 @@ export function LanguageSelector({
   onChange,
   compact = false,
   variant,
+  disabled = false,
 }: LanguageSelectorProps) {
   const mode = variant ?? (compact ? 'pill' : 'card');
 
@@ -34,9 +36,10 @@ export function LanguageSelector({
             <button
               key={lang.code}
               type="button"
+              disabled={disabled}
               onClick={() => onChange(lang.code)}
               aria-pressed={active}
-              className={`flex min-h-[44px] items-center justify-center rounded-xl px-1 text-[11px] font-semibold transition sm:text-xs ${
+              className={`flex min-h-[44px] items-center justify-center rounded-xl px-1 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 sm:text-xs ${
                 active
                   ? 'bg-primary text-white shadow-sm'
                   : 'text-muted hover:bg-white hover:text-ink'
@@ -63,10 +66,11 @@ export function LanguageSelector({
             <button
               key={lang.code}
               type="button"
+              disabled={disabled}
               onClick={() => onChange(lang.code)}
               aria-pressed={active}
               aria-label={lang.englishLabel}
-              className={`flex min-h-[44px] items-center justify-center rounded-full px-2 text-[11px] font-semibold transition sm:px-3 sm:text-xs ${
+              className={`flex min-h-[44px] items-center justify-center rounded-full px-2 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 sm:px-3 sm:text-xs ${
                 active ? 'bg-primary text-white shadow-sm' : 'text-muted hover:text-ink'
               }`}
             >
@@ -92,9 +96,10 @@ export function LanguageSelector({
             <button
               key={lang.code}
               type="button"
+              disabled={disabled}
               onClick={() => onChange(lang.code)}
               aria-pressed={active}
-              className={`flex min-h-[44px] items-center justify-center rounded-full px-3.5 text-xs font-semibold transition ${
+              className={`flex min-h-[44px] items-center justify-center rounded-full px-3.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
                 active ? 'bg-primary text-white shadow-sm' : 'text-muted hover:text-ink'
               }`}
             >
@@ -114,9 +119,10 @@ export function LanguageSelector({
           <button
             key={lang.code}
             type="button"
+            disabled={disabled}
             onClick={() => onChange(lang.code)}
             aria-pressed={active}
-            className={`flex min-h-[60px] items-center justify-between rounded-card border p-4 text-left transition-all ${
+            className={`flex min-h-[60px] items-center justify-between rounded-card border p-4 text-left transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
               active
                 ? 'border-primary bg-primary/5 shadow-sm ring-2 ring-primary/20'
                 : 'border-stroke bg-card hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-soft'

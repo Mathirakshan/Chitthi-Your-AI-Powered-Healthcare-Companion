@@ -46,6 +46,7 @@ function ChitthiAppRouter() {
   const [tbResult, setTbResult] = useState<TeachBackVerifyResponse | null>(null);
   const [tbLoading, setTbLoading] = useState(false);
   const [tbError, setTbError] = useState<string | null>(null);
+  const [assistantBusy, setAssistantBusy] = useState(false);
 
   const strings = TRANSLATIONS[language];
   const { isSpeaking, audioLevel: speechAudioLevel, audioBands: speechAudioBands, speak, stop } =
@@ -229,6 +230,14 @@ function ChitthiAppRouter() {
             hasDocument={Boolean(document)}
             hasExplanation={Boolean(explanation)}
             demoMode={document?.demoMode}
+            languageDisabled={
+              isSpeaking ||
+              explanationLoading ||
+              tbIsListening ||
+              tbIsTranscribing ||
+              tbLoading ||
+              assistantBusy
+            }
           >
             <Routes>
               <Route
@@ -329,6 +338,7 @@ function ChitthiAppRouter() {
                       speechAudioBands={speechAudioBands}
                       onSpeak={(text) => speak(text, language)}
                       onStopSpeaking={stop}
+                      onBusyChange={setAssistantBusy}
                     />
                   ) : (
                     <Navigate to="/app" replace />

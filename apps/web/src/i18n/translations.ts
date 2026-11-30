@@ -248,7 +248,7 @@ export const TRANSLATIONS: Record<SupportedLanguage, UIStrings> = {
     },
     transcriptionErrors: {
       emptyAudio: 'No speech was detected. Please tap the mic and speak clearly.',
-      noSpeech: 'I did not hear any words. Please try speaking closer to the microphone.',
+      noSpeech: "I couldn't understand clearly. Please speak again.",
       micDenied: 'Microphone permission was denied. Please allow mic access or type below.',
       micUnsupported: 'Voice recording is not supported in this browser. Please type your question.',
       serverUnavailable: 'Speech transcription service could not process the audio. Please type your question or check your connection.',
@@ -403,7 +403,7 @@ export const TRANSLATIONS: Record<SupportedLanguage, UIStrings> = {
     },
     transcriptionErrors: {
       emptyAudio: 'குரல் எதுவும் பதிவாகவில்லை. மைக் பட்டனைத் தட்டித் தெளிவாகப் பேசவும்.',
-      noSpeech: 'பேச்சு எதுவும் கேட்கவில்லை. மைக்ரோஃபோனுக்கு அருகில் தெளிவாகப் பேசவும்.',
+      noSpeech: 'நீங்கள் பேசியது தெளிவாகப் புரியவில்லை. தயவுசெய்து மெதுவாகவும் தெளிவாகவும் மீண்டும் பேசுங்கள்.',
       micDenied: 'மைக்ரோஃபோன் அனுமதி மறுக்கப்பட்டது. அனுமதி வழங்கவும் அல்லது கீழே தட்டச்சு செய்யவும்.',
       micUnsupported: 'இந்த உலாவியில் குரல் பதிவு ஆதரிக்கப்படவில்லை. கீழே தட்டச்சு செய்யவும்.',
       serverUnavailable: 'குரலை உரையாக மாற்ற முடியவில்லை. தயவுசெய்து உங்கள் கேள்வியைத் தட்டச்சு செய்யவும்.',
@@ -558,7 +558,7 @@ export const TRANSLATIONS: Record<SupportedLanguage, UIStrings> = {
     },
     transcriptionErrors: {
       emptyAudio: 'कोई आवाज़ रिकॉर्ड नहीं हुई। कृपया माइक दबाकर स्पष्ट रूप से बोलें।',
-      noSpeech: 'कोई शब्द सुनाई नहीं दिया। कृपया माइक्रोफ़ोन के पास स्पष्ट बोलें।',
+      noSpeech: 'मैं आपकी बात स्पष्ट रूप से नहीं समझ सकी। कृपया धीरे और स्पष्ट बोलें।',
       micDenied: 'माइक्रोफ़ोन की अनुमति नहीं मिली। अनुमति दें या नीचे टाइप करें।',
       micUnsupported: 'इस ब्राउज़र में वॉइस रिकॉर्डिंग समर्थित नहीं है। कृपया नीचे अपना प्रश्न लिखें।',
       serverUnavailable: 'आवाज़ को टेक्स्ट में नहीं बदला जा सका। कृपया अपना प्रश्न टाइप करें।',

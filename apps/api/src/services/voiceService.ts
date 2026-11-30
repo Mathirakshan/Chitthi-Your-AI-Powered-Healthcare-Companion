@@ -24,6 +24,79 @@ export class TranscriptionError extends Error {
   }
 }
 
+const SARVAM_STT_MODEL = 'saaras:v4';
+const MAX_SYNC_WAV_CHUNK_BYTES = 25 * 16000 * 2; // 25s of 16kHz 16-bit mono PCM (~800KB)
+
+function isPcmWavBuffer(buf: Buffer): boolean {
+  return (
+    buf.length > 44 &&
+    buf.toString('ascii', 0, 4) === 'RIFF' &&
+    buf.toString('ascii', 8, 12) === 'WAVE'
+  );
+}
+
+/**
+ * Splits a 16-bit PCM WAV buffer into <=25s WAV chunks so longer recordings
+ * stay safely within Sarvam's synchronous STT duration limit without losing words.
+ */
+function splitWavIntoChunks(wavBuffer: Buffer): Buffer[] {
+  if (!isPcmWavBuffer(wavBuffer)) return [wavBuffer];
+
+  // Locate 'data' chunk offset
+  let offset = 12;
+  let dataStart = -1;
+  let dataSize = 0;
+  let sampleRate = 16000;
+  let numChannels = 1;
+  let bitsPerSample = 16;
+
+  while (offset + 8 <= wavBuffer.length) {
+    const chunkId = wavBuffer.toString('ascii', offset, offset + 4);
+    const chunkSize = wavBuffer.readUInt32LE(offset + 4);
+    if (chunkId === 'fmt ' && offset + 24 <= wavBuffer.length) {
+      numChannels = wavBuffer.readUInt16LE(offset + 10);
+      sampleRate = wavBuffer.readUInt32LE(offset + 12);
+      bitsPerSample = wavBuffer.readUInt16LE(offset + 22);
+    } else if (chunkId === 'data') {
+      dataStart = offset + 8;
+      dataSize = Math.min(chunkSize, wavBuffer.length - dataStart);
+      break;
+    }
+    offset += 8 + chunkSize + (chunkSize % 2);
+  }
+
+  if (dataStart < 0 || dataSize <= MAX_SYNC_WAV_CHUNK_BYTES) {
+    return [wavBuffer];
+  }
+
+  const bytesPerSampleFrame = Math.max(1, numChannels * (bitsPerSample / 8));
+  const maxChunkDataBytes =
+    Math.floor((25 * sampleRate * bytesPerSampleFrame) / bytesPerSampleFrame) *
+    bytesPerSampleFrame;
+
+  const chunks: Buffer[] = [];
+  for (let pos = 0; pos < dataSize; pos += maxChunkDataBytes) {
+    const sliceLen = Math.min(maxChunkDataBytes, dataSize - pos);
+    const pcmSlice = wavBuffer.subarray(dataStart + pos, dataStart + pos + sliceLen);
+    const header = Buffer.alloc(44);
+    header.write('RIFF', 0);
+    header.writeUInt32LE(36 + sliceLen, 4);
+    header.write('WAVE', 8);
+    header.write('fmt ', 12);
+    header.writeUInt32LE(16, 16);
+    header.writeUInt16LE(1, 20);
+    header.writeUInt16LE(numChannels, 22);
+    header.writeUInt32LE(sampleRate, 24);
+    header.writeUInt32LE(sampleRate * bytesPerSampleFrame, 28);
+    header.writeUInt16LE(bytesPerSampleFrame, 32);
+    header.writeUInt16LE(bitsPerSample, 34);
+    header.write('data', 36);
+    header.writeUInt32LE(sliceLen, 40);
+    chunks.push(Buffer.concat([header, pcmSlice]));
+  }
+  return chunks;
+}
+
 export async function transcribeAudio(params: {
   audioBuffer?: Buffer;
   mimeType?: string;
@@ -44,53 +117,76 @@ export async function transcribeAudio(params: {
   if (!sarvamApiKey) {
     throw new TranscriptionError(
       'STT_NOT_CONFIGURED',
-      'Server speech-to-text is not configured. Please use browser speech recognition or type your question.',
+      'Server speech-to-text is not configured. Please type your question.',
       503
     );
   }
 
+  const resolvedMime = mimeType || (isPcmWavBuffer(audioBuffer) ? 'audio/wav' : 'audio/webm');
+  const ext = resolvedMime.includes('wav')
+    ? 'wav'
+    : resolvedMime.includes('mp4')
+    ? 'mp4'
+    : resolvedMime.includes('ogg')
+    ? 'ogg'
+    : 'webm';
+  const sttMode = mode === 'codemix' ? 'codemix' : 'transcribe';
+  const audioChunks = splitWavIntoChunks(audioBuffer);
+  const transcripts: string[] = [];
+  let detectedLanguage: string = language;
+
   try {
-    const formData = new FormData();
-    const blob = new Blob([new Uint8Array(audioBuffer)], { type: mimeType || 'audio/webm' });
-    formData.append('file', blob, 'recording.webm');
-    formData.append('language_code', SARVAM_LANG_MAP[language]);
-    formData.append('model', 'saaras:v3');
-    formData.append('mode', mode === 'codemix' ? 'codemix' : 'transcribe');
+    for (const chunk of audioChunks) {
+      const formData = new FormData();
+      const blob = new Blob([new Uint8Array(chunk)], { type: resolvedMime });
+      formData.append('file', blob, `recording.${ext}`);
+      formData.append('language_code', SARVAM_LANG_MAP[language]);
+      formData.append('model', SARVAM_STT_MODEL);
+      formData.append('mode', sttMode);
 
-    const response = await fetch('https://api.sarvam.ai/speech-to-text', {
-      method: 'POST',
-      signal: AbortSignal.timeout(20000),
-      headers: {
-        'api-subscription-key': sarvamApiKey,
-      },
-      body: formData,
-    });
+      const response = await fetch('https://api.sarvam.ai/speech-to-text', {
+        method: 'POST',
+        signal: AbortSignal.timeout(25000),
+        headers: {
+          'api-subscription-key': sarvamApiKey,
+        },
+        body: formData,
+      });
 
-    if (!response.ok) {
-      safeLogger.warn('Sarvam STT returned non-OK status', { status: response.status, language });
-      throw new TranscriptionError(
-        'TRANSCRIPTION_FAILED',
-        'Could not transcribe the recording. Please try speaking again or type your question.',
-        502
-      );
+      if (!response.ok) {
+        safeLogger.warn('Sarvam STT returned non-OK status', { status: response.status, language });
+        throw new TranscriptionError(
+          'TRANSCRIPTION_FAILED',
+          "I couldn't understand clearly. Please speak again.",
+          502
+        );
+      }
+
+      const data = (await response.json()) as {
+        transcript?: string;
+        language_code?: string;
+      };
+      if (data.language_code) {
+        detectedLanguage = data.language_code;
+      }
+      const part = data.transcript?.trim();
+      if (part) {
+        transcripts.push(part);
+      }
     }
 
-    const data = (await response.json()) as {
-      transcript?: string;
-      language_code?: string;
-    };
-    const transcript = data.transcript?.trim();
+    const transcript = transcripts.join(' ').trim();
     if (!transcript) {
       throw new TranscriptionError(
         'NO_SPEECH_DETECTED',
-        'No speech was detected in your recording. Please try again.',
+        "I couldn't understand clearly. Please speak again.",
         422
       );
     }
 
     return {
       transcript,
-      detectedLanguage: data.language_code ?? language,
+      detectedLanguage,
       needsConfirmation: true,
       demoMode: false,
     };

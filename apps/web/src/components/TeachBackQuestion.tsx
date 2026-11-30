@@ -68,6 +68,8 @@ export function TeachBackQuestion({
     ? 'speaking'
     : result?.result === 'correct'
     ? 'success'
+    : result?.result === 'partially_correct'
+    ? 'greeting'
     : result
     ? 'greeting'
     : 'idle';
@@ -232,6 +234,8 @@ export function TeachBackQuestion({
           className={`mt-5 rounded-2xl border p-4 ${
             result.result === 'correct'
               ? 'border-success/35 bg-emerald-50/70'
+              : result.result === 'partially_correct'
+              ? 'border-primary/35 bg-indigo-50/70'
               : 'border-warning/35 bg-amber-50/70'
           }`}
         >

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { AlertTriangle, CheckCircle2, History, Mic, MicOff, Send, Square, Volume2 } from 'lucide-react';
 import type { ConversationTurn, QuestionResponse, SupportedLanguage } from '@chitthi/shared';
@@ -17,6 +17,7 @@ interface VoiceAssistantProps {
   speechAudioBands?: number[];
   onSpeak: (text: string) => void;
   onStopSpeaking: () => void;
+  onBusyChange?: (busy: boolean) => void;
 }
 
 export function VoiceAssistant({
@@ -28,6 +29,7 @@ export function VoiceAssistant({
   speechAudioBands,
   onSpeak,
   onStopSpeaking,
+  onBusyChange,
 }: VoiceAssistantProps) {
   const [questionText, setQuestionText] = useState('');
   const [recognizedSpeech, setRecognizedSpeech] = useState('');
@@ -35,6 +37,7 @@ export function VoiceAssistant({
   const [latestResponse, setLatestResponse] = useState<QuestionResponse | null>(null);
   const [history, setHistory] = useState<ConversationTurn[]>([]);
   const [qaError, setQaError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -55,6 +58,7 @@ export function VoiceAssistant({
     isListening,
     isTranscribing,
     micStatus,
+    recordingSeconds,
     audioLevel: micAudioLevel,
     audioBands: micAudioBands,
     error: transcriptionError,
@@ -64,10 +68,13 @@ export function VoiceAssistant({
   } = useVoiceInput({
     language,
     strings,
-    onLiveTranscript: (live) => {
-      setQuestionText(live);
-    },
   });
+
+  useEffect(() => {
+    onBusyChange?.(isListening || isTranscribing || asking || isSpeaking);
+  }, [asking, isListening, isSpeaking, isTranscribing, onBusyChange]);
+
+  const combinedError = qaError || transcriptionError;
 
   const robotState: RobotState = isListening
     ? 'listening'
@@ -75,7 +82,7 @@ export function VoiceAssistant({
     ? 'thinking'
     : isSpeaking
     ? 'speaking'
-    : latestResponse?.needsClinician
+    : combinedError || latestResponse?.needsClinician
     ? 'warning'
     : latestResponse
     ? 'success'
@@ -88,7 +95,7 @@ export function VoiceAssistant({
     ? speechAudioBands
     : undefined;
 
-  const combinedError = qaError || transcriptionError;
+  const formattedDuration = `${Math.floor(recordingSeconds / 60)}:${String(recordingSeconds % 60).padStart(2, '0')}`;
 
   const handleMicToggle = async () => {
     if (isTranscribing || asking) return;
@@ -98,9 +105,10 @@ export function VoiceAssistant({
     if (isListening) {
       const transcript = await stopListening();
       if (transcript) {
+        // Insert recognized text into the typing input box without auto-sending
         setRecognizedSpeech(transcript);
         setQuestionText(transcript);
-        await handleAsk(transcript);
+        inputRef.current?.focus();
       }
     } else {
       onStopSpeaking();
@@ -149,7 +157,7 @@ export function VoiceAssistant({
                 ? onStopSpeaking
                 : latestResponse
                 ? () => onSpeak(latestResponse.answerText)
-                : handleMicToggle
+                : undefined
             }
           />
 
@@ -167,66 +175,70 @@ export function VoiceAssistant({
           </h2>
           <p className="mt-1 max-w-md text-sm text-muted">{strings.talkToChitthiSubtitle}</p>
 
-          {/* Animated Circular Microphone Button */}
-          <motion.button
-            type="button"
-            onClick={handleMicToggle}
-            disabled={isTranscribing}
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
-            aria-label={isListening ? strings.recording : strings.holdToSpeak}
-            aria-pressed={isListening}
-            className={`mt-5 flex h-16 w-16 items-center justify-center rounded-full text-white shadow-glow transition-colors disabled:opacity-60 sm:h-20 sm:w-20 ${
-              isListening
-                ? 'bg-danger animate-pulse'
-                : 'bg-gradient-to-br from-primary to-indigo-600'
-            }`}
-          >
-            {isListening ? (
-              <Square className="h-7 w-7 fill-current" aria-hidden="true" />
-            ) : micStatus === 'denied' ? (
-              <MicOff className="h-7 w-7" aria-hidden="true" />
-            ) : (
-              <Mic className="h-7 w-7" aria-hidden="true" />
-            )}
-          </motion.button>
-
-          <span className="mt-2 text-xs font-semibold text-primary">
-            {isListening
-              ? strings.recording
-              : isTranscribing
-              ? strings.transcribingLabel
-              : strings.holdToSpeak}
-          </span>
+          {(isListening || isTranscribing || asking) && (
+            <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-primary/25 bg-primary/5 px-3.5 py-1.5 text-xs font-semibold text-primary">
+              {isListening ? (
+                <>
+                  <span className="h-2 w-2 rounded-full bg-danger animate-ping" />
+                  <span>
+                    {strings.recording} ({formattedDuration})
+                  </span>
+                </>
+              ) : (
+                <span>{isTranscribing ? strings.transcribingLabel : strings.robotStatusLabels.thinking}</span>
+              )}
+            </div>
+          )}
 
           {micStatus === 'denied' && !transcriptionError && (
             <p className="mt-2 text-xs font-medium text-warning">{strings.micDeniedMsg}</p>
           )}
         </div>
 
-        {/* Recognized Speech & Text Input */}
+        {/* Recognized Speech & Text Input with Google Voice Typing Mic */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
             handleAsk();
           }}
-          className="relative mt-6 flex flex-col gap-2 sm:flex-row"
+          className="relative mt-6 flex flex-col gap-2 sm:flex-row sm:items-center"
         >
           <input
+            ref={inputRef}
             type="text"
             value={questionText}
             onChange={(e) => setQuestionText(e.target.value)}
             placeholder={strings.typeQuestionPlaceholder}
             className="min-h-[48px] min-w-0 flex-1 rounded-full border border-stroke bg-canvas px-4 text-base text-ink"
           />
-          <button
-            type="submit"
-            disabled={asking || !questionText.trim()}
-            className="inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-white disabled:opacity-40"
-          >
-            <Send className="h-4 w-4" aria-hidden="true" />
-            <span>{strings.send}</span>
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={handleMicToggle}
+              disabled={isTranscribing || asking}
+              aria-label={isListening ? strings.recording : strings.holdToSpeak}
+              aria-pressed={isListening}
+              className={`inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-full text-white shadow-sm transition disabled:opacity-50 ${
+                isListening ? 'bg-danger animate-pulse' : 'bg-primary hover:bg-primary/90'
+              }`}
+            >
+              {isListening ? (
+                <Square className="h-4 w-4 fill-current" aria-hidden="true" />
+              ) : micStatus === 'denied' ? (
+                <MicOff className="h-5 w-5" aria-hidden="true" />
+              ) : (
+                <Mic className="h-5 w-5" aria-hidden="true" />
+              )}
+            </button>
+            <button
+              type="submit"
+              disabled={asking || isListening || isTranscribing || !questionText.trim()}
+              className="inline-flex min-h-[48px] min-w-[48px] flex-1 items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-white disabled:opacity-40 sm:flex-initial"
+            >
+              <Send className="h-4 w-4" aria-hidden="true" />
+              <span>{strings.send}</span>
+            </button>
+          </div>
         </form>
 
         {/* Example Questions */}

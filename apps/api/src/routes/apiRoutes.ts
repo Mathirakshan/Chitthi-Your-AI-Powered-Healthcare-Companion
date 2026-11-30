@@ -240,6 +240,7 @@ apiRouter.post('/documents/:documentId/process', async (req: Request, res: Respo
     const extraction = await extractStructuredInstructions({
       rawOcrText: ocrResult.rawText,
       demoMode: ocrResult.demoMode,
+      language: parsed.data.language ?? doc.language,
     });
 
     doc.rawOcrText = ocrResult.rawText;
@@ -481,6 +482,7 @@ apiRouter.post('/questions', async (req: Request, res: Response) => {
     question: parsed.data.question,
     language: parsed.data.language,
     demoMode: doc.demoMode,
+    history: documentStore.getConversationHistory(doc.id),
   });
 
   const history = documentStore.addConversationTurn(doc.id, {

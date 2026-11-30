@@ -82,7 +82,12 @@ export function ExplanationPage({
             {document.filename}
           </h1>
         </div>
-        <LanguageSelector language={language} onChange={onChangeLanguage} variant="header" />
+        <LanguageSelector
+          language={language}
+          onChange={onChangeLanguage}
+          variant="header"
+          disabled={isSpeaking || explanationLoading}
+        />
       </div>
 
       {explanationError && (

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 export type MicStatus = 'idle' | 'recording' | 'denied' | 'unsupported';
 
 const BAND_COUNT = 12;
+const TARGET_SAMPLE_RATE = 16000;
 const ZERO_BANDS = new Array<number>(BAND_COUNT).fill(0);
 
 function pickRecorderMimeType(): string | undefined {
@@ -18,16 +19,95 @@ function pickRecorderMimeType(): string | undefined {
   return candidates.find((type) => MediaRecorder.isTypeSupported(type));
 }
 
+function encode16kMonoPcmWav(samples: Float32Array, sampleRate = TARGET_SAMPLE_RATE): Blob {
+  const buffer = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(buffer);
+
+  const writeString = (offset: number, str: string) => {
+    for (let i = 0; i < str.length; i++) {
+      view.setUint8(offset + i, str.charCodeAt(i));
+    }
+  };
+
+  writeString(0, 'RIFF');
+  view.setUint32(4, 36 + samples.length * 2, true);
+  writeString(8, 'WAVE');
+  writeString(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, 1, true); // Mono
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true); // 16-bit
+  writeString(36, 'data');
+  view.setUint32(40, samples.length * 2, true);
+
+  let offset = 44;
+  for (let i = 0; i < samples.length; i++) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    offset += 2;
+  }
+
+  return new Blob([buffer], { type: 'audio/wav' });
+}
+
+async function convertBlobTo16kMonoWav(rawBlob: Blob): Promise<Blob> {
+  if (
+    typeof window === 'undefined' ||
+    typeof OfflineAudioContext === 'undefined' ||
+    rawBlob.size === 0
+  ) {
+    return rawBlob;
+  }
+
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) return rawBlob;
+
+  const tempCtx = new AudioCtx();
+  try {
+    const arrayBuffer = await rawBlob.arrayBuffer();
+    const decoded = await tempCtx.decodeAudioData(arrayBuffer);
+    const frameCount = Math.max(1, Math.ceil(decoded.duration * TARGET_SAMPLE_RATE));
+    const offline = new OfflineAudioContext(1, frameCount, TARGET_SAMPLE_RATE);
+
+    const source = offline.createBufferSource();
+    source.buffer = decoded;
+    source.connect(offline.destination);
+    source.start(0);
+
+    const rendered = await offline.startRendering();
+    const monoSamples = rendered.getChannelData(0);
+    return encode16kMonoPcmWav(monoSamples, TARGET_SAMPLE_RATE);
+  } catch {
+    return rawBlob;
+  } finally {
+    tempCtx.close().catch(() => {});
+  }
+}
+
 export function useAudioRecorder() {
   const [micStatus, setMicStatus] = useState<MicStatus>('idle');
   const [audioLevel, setAudioLevel] = useState(0);
   const [audioBands, setAudioBands] = useState<number[]>(ZERO_BANDS);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
 
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const rafRef = useRef<number | null>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const stopTimer = useCallback(() => {
+    if (timerRef.current !== null) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+  }, []);
 
   const stopMeter = useCallback(() => {
     if (rafRef.current !== null) {
@@ -44,7 +124,9 @@ export function useAudioRecorder() {
 
   const startMeter = useCallback((stream: MediaStream) => {
     try {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       const ctx = new AudioCtx();
       if (ctx.state === 'suspended') {
         ctx.resume().catch(() => {});
@@ -62,7 +144,6 @@ export function useAudioRecorder() {
         analyser.getByteFrequencyData(data);
         let sum = 0;
         const bands: number[] = [];
-        // Sample voice-active frequency range (~180 Hz - 4.5 kHz) across 12 bands
         for (let i = 0; i < BAND_COUNT; i++) {
           const binStart = 1 + i * 2;
           const v1 = data[binStart] ?? 0;
@@ -77,7 +158,7 @@ export function useAudioRecorder() {
       };
       rafRef.current = requestAnimationFrame(tick);
     } catch {
-      // Live metering unavailable, recording still proceeds
+      // Live metering unavailable; recording still proceeds
     }
   }, []);
 
@@ -88,7 +169,15 @@ export function useAudioRecorder() {
     }
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          channelCount: 1,
+          sampleRate: TARGET_SAMPLE_RATE,
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
       streamRef.current = stream;
       startMeter(stream);
 
@@ -104,17 +193,24 @@ export function useAudioRecorder() {
 
       recorder.start(250);
       recorderRef.current = recorder;
+      setRecordingSeconds(0);
+      stopTimer();
+      timerRef.current = setInterval(() => {
+        setRecordingSeconds((s) => s + 1);
+      }, 1000);
       setMicStatus('recording');
       return true;
     } catch {
+      stopTimer();
       stopMeter();
       setMicStatus('denied');
       return false;
     }
-  }, [startMeter, stopMeter]);
+  }, [startMeter, stopMeter, stopTimer]);
 
   const stopRecording = useCallback((): Promise<Blob | null> => {
     return new Promise((resolve) => {
+      stopTimer();
       stopMeter();
       const recorder = recorderRef.current;
       if (!recorder || recorder.state === 'inactive') {
@@ -125,21 +221,34 @@ export function useAudioRecorder() {
         return;
       }
 
-      recorder.onstop = () => {
-        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+      recorder.onstop = async () => {
+        const rawBlob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
         streamRef.current?.getTracks().forEach((t) => t.stop());
         streamRef.current = null;
         recorderRef.current = null;
         setMicStatus('idle');
-        resolve(blob.size > 0 ? blob : null);
+        if (rawBlob.size === 0) {
+          resolve(null);
+          return;
+        }
+        const wavBlob = await convertBlobTo16kMonoWav(rawBlob);
+        resolve(wavBlob);
       };
 
+      try {
+        if (recorder.state === 'recording') {
+          recorder.requestData();
+        }
+      } catch {
+        // ignore if unsupported
+      }
       recorder.stop();
     });
-  }, [stopMeter]);
+  }, [stopMeter, stopTimer]);
 
   useEffect(() => {
     return () => {
+      stopTimer();
       stopMeter();
       if (recorderRef.current && recorderRef.current.state !== 'inactive') {
         recorderRef.current.stop();
@@ -147,7 +256,7 @@ export function useAudioRecorder() {
       streamRef.current?.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     };
-  }, [stopMeter]);
+  }, [stopMeter, stopTimer]);
 
-  return { micStatus, audioLevel, audioBands, startRecording, stopRecording };
+  return { micStatus, audioLevel, audioBands, recordingSeconds, startRecording, stopRecording };
 }

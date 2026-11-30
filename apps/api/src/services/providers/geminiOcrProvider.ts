@@ -47,10 +47,14 @@ export class GeminiOcrProvider implements OcrProvider {
                   parts: [
                     {
                       text:
-                        'Extract all visible text verbatim from this medical document. ' +
+                        'You are a medical prescription OCR and layout-filtering assistant. ' +
+                        'Extract ONLY medically relevant prescription information from this document: ' +
+                        'medicine names, strengths, dosages, frequencies, administration timings, durations, ' +
+                        'medical instructions, precautions, follow-up dates/times, and (only if clearly useful) patient name and prescription date. ' +
+                        'IGNORE hospital names, addresses, stamps, logos, doctor signatures, registration numbers, patient IDs, decorative headers/footers, and unrelated printed boilerplate. ' +
                         'Preserve page markers like --- PAGE 1 ---. ' +
-                        'If any handwritten or blurry text cannot be read reliably, write [illegible] rather than guessing. ' +
-                        'Do not summarize, correct, or invent missing text.',
+                        'Never drop handwritten medical instructions. If any handwritten medicine or instruction is unclear, write [illegible] rather than guessing. ' +
+                        'Do not invent missing text.',
                     },
                     {
                       inline_data: {

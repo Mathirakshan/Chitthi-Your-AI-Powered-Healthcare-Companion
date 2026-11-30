@@ -223,6 +223,7 @@ export interface TeachBackQuestionResponse {
 
 export type TeachBackResult =
   | 'correct'
+  | 'partially_correct'
   | 'try_again'
   | 'unclear'
   | 'source_uncertain';

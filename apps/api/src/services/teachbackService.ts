@@ -309,10 +309,11 @@ export async function verifyTeachBackAnswerAsync(params: {
               {
                 text:
                   `You evaluate a patient's teach-back answer strictly against the confirmed prescription value. ` +
-                  `Never mark an incorrect dosage, timing, frequency, duration, or precaution as correct. ` +
+                  `Never mark an incorrect dosage, timing, frequency, duration, or precaution as "correct". ` +
+                  `Use status "correct" if fully accurate, "partially_correct" if part of the answer is right but a key detail is missing/imprecise, or "incorrect" if wrong. ` +
                   `Understand Tamil, Hindi, English, Tanglish, and Hinglish. ` +
-                  `Write gentle, clear feedback in natural ${langName}. ` +
-                  `Return strict JSON: {"correct": boolean, "feedback": "string"}.`,
+                  `Write gentle, clear feedback in natural ${langName} explaining the confirmed instruction simply. ` +
+                  `Return strict JSON: {"status": "correct" | "partially_correct" | "incorrect", "feedback": "string"}.`,
               },
             ],
           },
@@ -336,8 +337,12 @@ export async function verifyTeachBackAnswerAsync(params: {
       };
       const raw = data.candidates?.[0]?.content?.parts?.[0]?.text;
       if (raw) {
-        const parsed = JSON.parse(raw) as { correct?: boolean; feedback?: string };
-        if (parsed.correct === true) {
+        const parsed = JSON.parse(raw) as {
+          status?: 'correct' | 'partially_correct' | 'incorrect';
+          correct?: boolean;
+          feedback?: string;
+        };
+        if (parsed.status === 'correct' || parsed.correct === true) {
           const completedCount = documentStore.markTeachBackCompleted(
             stored.documentId,
             `${stored.instructionId}:${stored.field}`
@@ -346,6 +351,13 @@ export async function verifyTeachBackAnswerAsync(params: {
             result: 'correct',
             feedback: parsed.feedback || syncResult.feedback,
             completedCount,
+            demoMode: false,
+          };
+        }
+        if (parsed.status === 'partially_correct') {
+          return {
+            result: 'partially_correct',
+            feedback: parsed.feedback || syncResult.feedback,
             demoMode: false,
           };
         }

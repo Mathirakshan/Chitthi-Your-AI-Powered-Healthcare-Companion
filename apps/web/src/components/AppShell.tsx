@@ -27,6 +27,7 @@ interface AppShellProps {
   hasDocument: boolean;
   hasExplanation: boolean;
   demoMode?: boolean;
+  languageDisabled?: boolean;
   children: ReactNode;
 }
 
@@ -39,6 +40,7 @@ export function AppShell({
   hasDocument,
   hasExplanation,
   demoMode,
+  languageDisabled = false,
   children,
 }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -112,7 +114,12 @@ export function AppShell({
 
   const renderSidebarControls = () => (
     <div className="space-y-2.5 border-t border-stroke/80 bg-slate-50/70 px-3 py-3.5">
-      <LanguageSelector language={language} onChange={onChangeLanguage} variant="sidebar" />
+      <LanguageSelector
+        language={language}
+        onChange={onChangeLanguage}
+        variant="sidebar"
+        disabled={languageDisabled}
+      />
       <button
         type="button"
         onClick={onToggleLargeText}
@@ -171,7 +178,12 @@ export function AppShell({
               </div>
             </div>
 
-            <LanguageSelector language={language} onChange={onChangeLanguage} variant="header" />
+            <LanguageSelector
+              language={language}
+              onChange={onChangeLanguage}
+              variant="header"
+              disabled={languageDisabled}
+            />
           </header>
 
           {/* Collapsible Mobile Drawer */}

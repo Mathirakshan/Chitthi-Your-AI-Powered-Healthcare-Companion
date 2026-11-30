@@ -160,9 +160,11 @@ export const api = {
   ): Promise<TranscribeResponse> {
     const form = new FormData();
     form.append('language', language);
-    form.append('mode', 'codemix');
+    form.append('mode', 'transcribe');
     if (audioBlob) {
-      const ext = audioBlob.type.includes('mp4')
+      const ext = audioBlob.type.includes('wav')
+        ? 'wav'
+        : audioBlob.type.includes('mp4')
         ? 'mp4'
         : audioBlob.type.includes('ogg')
         ? 'ogg'
