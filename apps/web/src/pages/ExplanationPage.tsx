@@ -185,14 +185,14 @@ export function ExplanationPage({
             return (
               <div
                 key={idx}
-                className={`rounded-card border p-4 shadow-soft transition-all sm:p-5 ${
+                className={`min-w-0 max-w-full rounded-card border p-4 shadow-soft transition-all sm:p-5 ${
                   playingThis
                     ? 'border-primary bg-primary/[0.03] ring-2 ring-primary/20'
                     : 'border-stroke bg-white'
                 }`}
               >
-                <div className="flex flex-wrap items-start justify-between gap-2.5">
-                  <h3 className="min-w-0 flex-1 break-words text-lg font-bold text-ink">
+                <div className="flex min-w-0 flex-wrap items-start justify-between gap-2.5">
+                  <h3 className="min-w-0 flex-1 wrap-anywhere text-lg font-bold text-ink">
                     {sec.title}
                   </h3>
                   <button
@@ -214,12 +214,12 @@ export function ExplanationPage({
                   >
                     {playingThis ? (
                       <>
-                        <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+                        <Pause className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                         <span>{strings.pause}</span>
                       </>
                     ) : (
                       <>
-                        <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <Volume2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                         <span>{strings.listen}</span>
                       </>
                     )}
@@ -227,29 +227,29 @@ export function ExplanationPage({
                 </div>
 
                 {originalText && (
-                  <div className="mt-3 rounded-xl border border-stroke bg-canvas px-3.5 py-2.5 text-xs text-muted">
+                  <div className="mt-3 min-w-0 max-w-full rounded-xl border border-stroke bg-canvas px-3.5 py-2.5 text-xs text-muted wrap-anywhere">
                     <span className="font-bold uppercase tracking-wide text-ink/70">
                       {strings.originalInstructionLabel}:{' '}
                     </span>
-                    <span className="break-words">{originalText}</span>
+                    <span className="wrap-anywhere">{originalText}</span>
                   </div>
                 )}
 
-                <div className="mt-3">
+                <div className="mt-3 min-w-0 max-w-full">
                   <p className="text-xs font-bold uppercase tracking-wide text-primary">
                     {strings.simplifiedExplanationLabel}
                   </p>
-                  <p className="mt-1 break-words text-base leading-relaxed text-ink/95">
+                  <p className="mt-1 min-w-0 max-w-full wrap-anywhere text-base leading-relaxed text-ink/95">
                     {sec.text}
                   </p>
                 </div>
 
                 {sec.unclearNotes && sec.unclearNotes.length > 0 && (
-                  <div className="mt-3 space-y-1 rounded-xl border border-warning/35 bg-amber-50 p-3 text-xs font-medium text-amber-900">
+                  <div className="mt-3 min-w-0 max-w-full space-y-1 rounded-xl border border-warning/35 bg-amber-50 p-3 text-xs font-medium text-amber-900">
                     {sec.unclearNotes.map((note, noteIdx) => (
-                      <p key={noteIdx} className="flex items-start gap-2">
+                      <p key={noteIdx} className="flex min-w-0 items-start gap-2">
                         <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" aria-hidden="true" />
-                        <span>{note}</span>
+                        <span className="min-w-0 flex-1 wrap-anywhere">{note}</span>
                       </p>
                     ))}
                   </div>
@@ -259,11 +259,11 @@ export function ExplanationPage({
           })}
 
           {explanation.warnings.length > 0 && (
-            <div className="rounded-card border border-warning/35 bg-amber-50 p-4 text-sm text-amber-900">
+            <div className="min-w-0 max-w-full rounded-card border border-warning/35 bg-amber-50 p-4 text-sm text-amber-900">
               {explanation.warnings.map((w, i) => (
-                <p key={i} className="flex items-start gap-2">
+                <p key={i} className="flex min-w-0 items-start gap-2">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-                  <span>{w}</span>
+                  <span className="min-w-0 flex-1 wrap-anywhere">{w}</span>
                 </p>
               ))}
             </div>

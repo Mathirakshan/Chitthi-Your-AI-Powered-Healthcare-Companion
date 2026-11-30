@@ -33,10 +33,10 @@ export function ProcessingTimeline({
           size="lg"
           statusLabel={strings.robotStatusLabels[robotState]}
         />
-        <h2 className="mt-3 text-xl font-bold text-ink">
+        <h2 className="mt-3 max-w-full wrap-anywhere text-xl font-bold text-ink">
           {error ? strings.retry : `${steps[Math.min(activeStep, steps.length - 1)]}...`}
         </h2>
-        <p className="mt-1 text-sm text-muted">{strings.uploadSubtitle}</p>
+        <p className="mt-1 max-w-full wrap-anywhere text-sm text-muted">{strings.uploadSubtitle}</p>
       </div>
 
       {!error && activeStep === 0 && (
@@ -94,10 +94,10 @@ export function ProcessingTimeline({
       {error && (
         <div
           role="alert"
-          className="mt-5 flex items-start gap-3 rounded-2xl border border-danger/30 bg-red-50 p-4 text-sm text-danger"
+          className="mt-5 flex min-w-0 max-w-full items-start gap-3 rounded-2xl border border-danger/30 bg-red-50 p-4 text-sm text-danger"
         >
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-          <p>{error}</p>
+          <p className="min-w-0 flex-1 wrap-anywhere">{error}</p>
         </div>
       )}
 

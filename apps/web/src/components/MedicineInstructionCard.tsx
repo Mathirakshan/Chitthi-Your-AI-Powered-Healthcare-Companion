@@ -95,18 +95,18 @@ export function MedicineInstructionCard({
     <motion.div
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      className={`rounded-card border p-5 shadow-soft transition-colors ${
+      className={`min-w-0 max-w-full rounded-card border p-4 shadow-soft transition-colors sm:p-5 ${
         allConfirmableConfirmed
           ? 'border-success/40 bg-white'
           : 'border-stroke bg-white'
       }`}
     >
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-stroke pb-3">
-        <div className="flex min-w-0 items-center gap-2.5">
+      <div className="mb-4 flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-stroke pb-3">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
             <Icon className="h-5 w-5" aria-hidden="true" />
           </div>
-          <div className="min-w-0 truncate font-bold text-ink">
+          <div className="min-w-0 flex-1 wrap-anywhere font-bold text-ink">
             {instruction.type === 'medicine'
               ? draftValues.medicineName || strings.fieldLabels.medicineName
               : instruction.type === 'precaution'
@@ -115,7 +115,7 @@ export function MedicineInstructionCard({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           {typeof instruction.confidence === 'number' && (
             <span
               className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
@@ -141,11 +141,11 @@ export function MedicineInstructionCard({
       </div>
 
       {instruction.issues.length > 0 && (
-        <div className="mb-4 rounded-xl border border-warning/35 bg-amber-50 p-3 text-sm font-medium text-amber-900">
+        <div className="mb-4 min-w-0 max-w-full rounded-xl border border-warning/35 bg-amber-50 p-3 text-sm font-medium text-amber-900">
           {instruction.issues.map((issue, idx) => (
-            <p key={idx} className="flex items-start gap-2">
+            <p key={idx} className="flex min-w-0 items-start gap-2">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-              <span>{issue}</span>
+              <span className="min-w-0 flex-1 wrap-anywhere">{issue}</span>
             </p>
           ))}
         </div>
@@ -206,7 +206,7 @@ export function MedicineInstructionCard({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+              <div className="flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap">
                 {isEditing ? (
                   <input
                     id={`${instruction.id}_${key}`}
@@ -215,21 +215,23 @@ export function MedicineInstructionCard({
                     autoFocus
                     onChange={(e) => onChangeValue(key, e.target.value)}
                     placeholder={strings.statusNotFound}
-                    className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-primary bg-white px-3 text-base text-ink placeholder:text-muted/60"
+                    className="min-h-[44px] w-full min-w-0 flex-1 rounded-xl border border-primary bg-white px-3 text-base text-ink placeholder:text-muted/60 sm:w-auto"
                   />
                 ) : (
                   <div
                     id={`${instruction.id}_${key}`}
-                    className={`flex min-h-[44px] min-w-0 flex-1 items-center rounded-xl border px-3 py-2 text-base ${
+                    className={`flex min-h-[44px] w-full min-w-0 flex-1 items-center rounded-xl border px-3 py-2 text-base wrap-anywhere sm:w-auto ${
                       val.trim()
                         ? 'border-stroke bg-white font-medium text-ink'
                         : 'border-dashed border-warning/50 bg-white/80 text-sm italic text-amber-800'
                     }`}
                   >
-                    {val.trim() ||
-                      (isUnclearUnedited
-                        ? strings.reviewActions.unclearFieldHint
-                        : strings.reviewActions.missingFieldHint)}
+                    <span className="min-w-0 flex-1 wrap-anywhere">
+                      {val.trim() ||
+                        (isUnclearUnedited
+                          ? strings.reviewActions.unclearFieldHint
+                          : strings.reviewActions.missingFieldHint)}
+                    </span>
                   </div>
                 )}
 
@@ -244,7 +246,7 @@ export function MedicineInstructionCard({
                         : 'border-stroke bg-white text-ink hover:border-primary/50'
                     }`}
                   >
-                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Pencil className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>
                       {isEditing ? strings.reviewActions.doneEditing : strings.reviewActions.edit}
                     </span>
@@ -280,7 +282,7 @@ export function MedicineInstructionCard({
               </div>
 
               {field.sourceQuote && (
-                <p className="break-words text-xs text-muted">
+                <p className="min-w-0 max-w-full wrap-anywhere text-xs text-muted">
                   <span className="font-semibold">{strings.sourceLabel}:</span> “{field.sourceQuote}”
                   {field.page ? ` (${strings.pageLabel} ${field.page})` : ''}
                 </p>

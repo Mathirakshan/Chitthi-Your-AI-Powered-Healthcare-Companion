@@ -28,10 +28,14 @@ export function RobotSpeechBubble({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.35 }}
-      className={`rounded-2xl border p-4 shadow-soft backdrop-blur-md ${borderClass}`}
+      className={`min-w-0 max-w-full rounded-2xl border p-4 shadow-soft backdrop-blur-md ${borderClass}`}
     >
-      <p className="break-words text-base font-semibold leading-relaxed text-ink">{message}</p>
-      {submessage && <p className="mt-1 break-words text-sm text-muted">{submessage}</p>}
+      <p className="min-w-0 max-w-full wrap-anywhere text-base font-semibold leading-relaxed text-ink">
+        {message}
+      </p>
+      {submessage && (
+        <p className="mt-1 min-w-0 max-w-full wrap-anywhere text-sm text-muted">{submessage}</p>
+      )}
       {onListen && (
         <button
           type="button"

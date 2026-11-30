@@ -39,10 +39,18 @@
 
 .chitthi-large-text main p,
 .chitthi-large-text main input,
+.chitthi-large-text main textarea,
 .chitthi-large-text main button,
 .chitthi-large-text main label {
   font-size: 1.0625rem;
   line-height: 1.6;
+}
+
+/* Multilingual-safe wrapping for long Tamil, Hindi, English, and medical strings */
+.wrap-anywhere {
+  overflow-wrap: anywhere;
+  word-break: normal;
+  white-space: normal;
 }
 
 @media (prefers-reduced-motion: reduce) {

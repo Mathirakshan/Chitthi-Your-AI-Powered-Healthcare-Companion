@@ -309,7 +309,7 @@ export function ReviewPage({
           {/* Extracted Document Text & Metadata Card */}
           <section
             aria-label={strings.extractedTextTitle}
-            className="rounded-card border border-stroke bg-white p-5 shadow-soft"
+            className="min-w-0 max-w-full rounded-card border border-stroke bg-white p-4 shadow-soft sm:p-5"
           >
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-stroke pb-3">
               <div className="flex min-w-0 items-center gap-2.5">
@@ -378,7 +378,7 @@ export function ReviewPage({
             </div>
 
             <div
-              className={`mt-3 overflow-y-auto rounded-2xl border border-stroke bg-canvas p-4 text-sm leading-relaxed text-ink whitespace-pre-wrap break-words ${
+              className={`mt-3 min-w-0 max-w-full overflow-y-auto rounded-2xl border border-stroke bg-canvas p-4 text-sm leading-relaxed text-ink whitespace-pre-wrap [overflow-wrap:anywhere] ${
                 textExpanded ? 'max-h-[32rem]' : 'max-h-36'
               }`}
             >

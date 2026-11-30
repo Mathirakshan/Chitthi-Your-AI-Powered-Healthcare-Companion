@@ -62,13 +62,13 @@ export function DocumentUploader({
           <UploadCloud className="h-7 w-7" aria-hidden="true" />
         </div>
 
-        <h2 className="mt-4 text-xl font-bold text-ink">{strings.uploadTitle}</h2>
-        <p className="mt-1.5 text-sm text-muted">{strings.uploadSubtitle}</p>
+        <h2 className="mt-4 wrap-anywhere text-xl font-bold text-ink">{strings.uploadTitle}</h2>
+        <p className="mt-1.5 wrap-anywhere text-sm text-muted">{strings.uploadSubtitle}</p>
 
         {error && (
           <div
             role="alert"
-            className="mt-4 rounded-xl border border-danger/30 bg-danger/10 p-3 text-sm font-medium text-danger"
+            className="mt-4 wrap-anywhere rounded-xl border border-danger/30 bg-danger/10 p-3 text-sm font-medium text-danger"
           >
             {error}
           </div>

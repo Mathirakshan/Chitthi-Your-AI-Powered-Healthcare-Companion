@@ -421,14 +421,14 @@ export function LandingPage({
               <span>{t.badge}</span>
             </div>
 
-            <h1 className="mt-5 text-3xl font-extrabold leading-[1.14] tracking-tight text-ink sm:text-5xl lg:text-6xl">
+            <h1 className="mt-5 wrap-anywhere text-2xl font-extrabold leading-[1.16] tracking-tight text-ink sm:text-5xl lg:text-6xl">
               {t.heroTitle1}{' '}
               <span className="bg-gradient-to-r from-primary to-indigo-500 bg-clip-text text-transparent">
                 {t.heroTitle2}
               </span>
             </h1>
 
-            <p className="mt-4 max-w-xl text-base leading-relaxed text-muted sm:mt-5 sm:text-lg">
+            <p className="mt-4 max-w-xl wrap-anywhere text-base leading-relaxed text-muted sm:mt-5 sm:text-lg">
               {t.heroSubtitle}
             </p>
 
@@ -549,10 +549,10 @@ export function LandingPage({
       </section>
 
       {/* SECTION 1: HOW CHITTHI WORKS */}
-      <section id="how-it-works" className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+      <section id="how-it-works" className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
         <div className="text-center">
-          <h2 className="text-3xl font-extrabold text-ink sm:text-4xl">{t.howTitle}</h2>
-          <p className="mt-2 text-base text-muted">{t.howSubtitle}</p>
+          <h2 className="wrap-anywhere text-2xl font-extrabold text-ink sm:text-4xl">{t.howTitle}</h2>
+          <p className="mt-2 wrap-anywhere text-base text-muted">{t.howSubtitle}</p>
         </div>
 
         <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
@@ -561,7 +561,7 @@ export function LandingPage({
             return (
               <div
                 key={item.step}
-                className="group rounded-card border border-stroke bg-white p-6 shadow-soft transition-all hover:-translate-y-1 hover:border-primary/40"
+                className="group min-w-0 rounded-card border border-stroke bg-white p-6 shadow-soft transition-all hover:-translate-y-1 hover:border-primary/40"
               >
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-extrabold tracking-widest text-primary">
@@ -571,8 +571,8 @@ export function LandingPage({
                     <Icon className="h-5 w-5" aria-hidden="true" />
                   </div>
                 </div>
-                <h3 className="mt-4 text-lg font-bold text-ink">{item.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-muted">{item.desc}</p>
+                <h3 className="mt-4 wrap-anywhere text-lg font-bold text-ink">{item.title}</h3>
+                <p className="mt-2 wrap-anywhere text-sm leading-relaxed text-muted">{item.desc}</p>
               </div>
             );
           })}
@@ -599,9 +599,9 @@ export function LandingPage({
               />
             </div>
           </div>
-          <div>
-            <h2 className="text-3xl font-extrabold text-ink sm:text-4xl">{t.meetTitle}</h2>
-            <p className="mt-4 text-base leading-relaxed text-muted">{t.meetDesc}</p>
+          <div className="min-w-0">
+            <h2 className="wrap-anywhere text-2xl font-extrabold text-ink sm:text-4xl">{t.meetTitle}</h2>
+            <p className="mt-4 wrap-anywhere text-base leading-relaxed text-muted">{t.meetDesc}</p>
             <button
               type="button"
               onClick={onPlayGreeting}
@@ -657,15 +657,15 @@ export function LandingPage({
             <ShieldCheck className="h-6 w-6" aria-hidden="true" />
             <span className="text-xs font-extrabold uppercase tracking-wider">{t.safetyBadge}</span>
           </div>
-          <h2 className="mt-2 text-2xl font-extrabold text-ink sm:text-3xl">{t.safetyTitle}</h2>
+          <h2 className="mt-2 wrap-anywhere text-xl font-extrabold text-ink sm:text-3xl">{t.safetyTitle}</h2>
           <div className="mt-6 grid gap-4 sm:grid-cols-2">
             {t.safetyRules.map((rule) => (
               <div
                 key={rule}
-                className="flex items-start gap-3 rounded-2xl border border-stroke bg-white p-4"
+                className="flex min-w-0 items-start gap-3 rounded-2xl border border-stroke bg-white p-4"
               >
                 <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-success" aria-hidden="true" />
-                <p className="text-sm font-medium text-ink">{rule}</p>
+                <p className="min-w-0 flex-1 wrap-anywhere text-sm font-medium text-ink">{rule}</p>
               </div>
             ))}
           </div>

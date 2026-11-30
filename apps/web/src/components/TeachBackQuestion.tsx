@@ -156,7 +156,7 @@ export function TeachBackQuestion({
                   onChangeAnswer(opt);
                   onVerify(opt);
                 }}
-                className={`min-h-[48px] min-w-0 break-words rounded-2xl border px-4 py-2.5 text-sm font-semibold transition disabled:opacity-60 ${
+                className={`min-h-[48px] min-w-0 max-w-full wrap-anywhere rounded-2xl border px-4 py-2.5 text-sm font-semibold transition disabled:opacity-60 ${
                   answer === opt
                     ? 'border-primary bg-primary/10 text-primary'
                     : 'border-stroke bg-canvas text-ink hover:border-primary/40'
@@ -192,10 +192,10 @@ export function TeachBackQuestion({
             {transcriptionError && (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded-xl border border-danger/30 bg-red-50 p-3 text-sm text-danger"
+                className="flex min-w-0 max-w-full items-start gap-2 rounded-xl border border-danger/30 bg-red-50 p-3 text-sm text-danger"
               >
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{transcriptionError}</span>
+                <span className="min-w-0 flex-1 wrap-anywhere">{transcriptionError}</span>
               </div>
             )}
 
@@ -239,13 +239,15 @@ export function TeachBackQuestion({
               : 'border-warning/35 bg-amber-50/70'
           }`}
         >
-          <div className="flex items-start gap-2.5">
+          <div className="flex min-w-0 items-start gap-2.5">
             {result.result === 'correct' ? (
               <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-success" aria-hidden="true" />
             ) : (
               <HelpCircle className="mt-0.5 h-5 w-5 shrink-0 text-warning" aria-hidden="true" />
             )}
-            <p className="break-words text-base font-medium text-ink">{result.feedback}</p>
+            <p className="min-w-0 flex-1 wrap-anywhere text-base font-medium text-ink">
+              {result.feedback}
+            </p>
           </div>
         </motion.div>
       )}
