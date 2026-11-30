@@ -1,9 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-export type MicStatus = 'idle' | 'recording' | 'denied' | 'unsupported';
+export type MicStatus = 'idle' | 'recording' | 'testing' | 'denied' | 'unsupported';
+export type MicErrorReason = 'denied' | 'not-found' | 'unsupported' | 'muted' | 'silent' | 'busy' | null;
+
+export interface AudioInputDevice {
+  deviceId: string;
+  label: string;
+}
 
 const BAND_COUNT = 12;
 const TARGET_SAMPLE_RATE = 16000;
+const MIN_VOICE_PEAK = 0.025;
 const ZERO_BANDS = new Array<number>(BAND_COUNT).fill(0);
 
 function pickRecorderMimeType(): string | undefined {
@@ -89,11 +96,29 @@ async function convertBlobTo16kMonoWav(rawBlob: Blob): Promise<Blob> {
   }
 }
 
+function classifyGetUserMediaError(err: unknown): { status: MicStatus; reason: MicErrorReason } {
+  const name = err instanceof DOMException ? err.name : '';
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+    return { status: 'unsupported', reason: 'not-found' };
+  }
+  if (name === 'NotReadableError' || name === 'TrackStartError' || name === 'AbortError') {
+    return { status: 'denied', reason: 'busy' };
+  }
+  if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+    return { status: 'denied', reason: 'denied' };
+  }
+  return { status: 'denied', reason: 'denied' };
+}
+
 export function useAudioRecorder() {
   const [micStatus, setMicStatus] = useState<MicStatus>('idle');
+  const [micErrorReason, setMicErrorReason] = useState<MicErrorReason>(null);
   const [audioLevel, setAudioLevel] = useState(0);
   const [audioBands, setAudioBands] = useState<number[]>(ZERO_BANDS);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [devices, setDevices] = useState<AudioInputDevice[]>([]);
+  const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
+  const [micTestDetectedVoice, setMicTestDetectedVoice] = useState(false);
 
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
@@ -101,6 +126,39 @@ export function useAudioRecorder() {
   const audioCtxRef = useRef<AudioContext | null>(null);
   const rafRef = useRef<number | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const peakLevelRef = useRef<number>(0);
+  const trackMutedRef = useRef<boolean>(false);
+
+  const refreshDevices = useCallback(async () => {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) {
+      return;
+    }
+    try {
+      const all = await navigator.mediaDevices.enumerateDevices();
+      const inputs = all
+        .filter((d) => d.kind === 'audioinput')
+        .map((d, idx) => ({
+          deviceId: d.deviceId,
+          label: d.label?.trim() || (idx === 0 ? 'Default Microphone' : `Microphone ${idx + 1}`),
+        }));
+      setDevices(inputs);
+      setSelectedDeviceId((prev) => {
+        if (prev && inputs.some((d) => d.deviceId === prev)) return prev;
+        return inputs[0]?.deviceId ?? '';
+      });
+    } catch {
+      // Ignore enumerateDevices errors if restricted
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshDevices();
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.addEventListener) return;
+    navigator.mediaDevices.addEventListener('devicechange', refreshDevices);
+    return () => {
+      navigator.mediaDevices.removeEventListener('devicechange', refreshDevices);
+    };
+  }, [refreshDevices]);
 
   const stopTimer = useCallback(() => {
     if (timerRef.current !== null) {
@@ -122,6 +180,21 @@ export function useAudioRecorder() {
     setAudioBands(ZERO_BANDS);
   }, []);
 
+  const releaseStream = useCallback(() => {
+    stopTimer();
+    stopMeter();
+    if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+      try {
+        recorderRef.current.stop();
+      } catch {
+        // ignore
+      }
+    }
+    recorderRef.current = null;
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+  }, [stopMeter, stopTimer]);
+
   const startMeter = useCallback((stream: MediaStream) => {
     try {
       const AudioCtx =
@@ -135,24 +208,43 @@ export function useAudioRecorder() {
       const source = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 256;
-      analyser.smoothingTimeConstant = 0.68;
+      analyser.smoothingTimeConstant = 0.65;
       source.connect(analyser);
 
-      const data = new Uint8Array(analyser.frequencyBinCount);
+      const freqData = new Uint8Array(analyser.frequencyBinCount);
+      const timeData = new Uint8Array(analyser.fftSize);
+
       const tick = () => {
         if (!streamRef.current) return;
-        analyser.getByteFrequencyData(data);
-        let sum = 0;
+        analyser.getByteFrequencyData(freqData);
+        analyser.getByteTimeDomainData(timeData);
+
+        let rmsSum = 0;
+        for (let i = 0; i < timeData.length; i++) {
+          const norm = (timeData[i] - 128) / 128;
+          rmsSum += norm * norm;
+        }
+        const rms = Math.sqrt(rmsSum / timeData.length);
+
+        let bandSum = 0;
         const bands: number[] = [];
         for (let i = 0; i < BAND_COUNT; i++) {
           const binStart = 1 + i * 2;
-          const v1 = data[binStart] ?? 0;
-          const v2 = data[binStart + 1] ?? v1;
-          const val = Math.min(1, ((v1 + v2) / 510) * 1.35);
-          sum += val;
+          const v1 = freqData[binStart] ?? 0;
+          const v2 = freqData[binStart + 1] ?? v1;
+          const val = Math.min(1, ((v1 + v2) / 510) * 1.45);
+          bandSum += val;
           bands.push(val);
         }
-        setAudioLevel(Math.min(1, (sum / BAND_COUNT) * 1.6));
+
+        const level = Math.min(1, Math.max(rms * 3.2, (bandSum / BAND_COUNT) * 1.6));
+        if (level > peakLevelRef.current) {
+          peakLevelRef.current = level;
+        }
+        if (level > 0.04) {
+          setMicTestDetectedVoice(true);
+        }
+        setAudioLevel(level);
         setAudioBands(bands);
         rafRef.current = requestAnimationFrame(tick);
       };
@@ -162,25 +254,90 @@ export function useAudioRecorder() {
     }
   }, []);
 
-  const startRecording = useCallback(async (): Promise<boolean> => {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+  const openMicStream = useCallback(async (): Promise<MediaStream | null> => {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setMicStatus('unsupported');
+      setMicErrorReason('unsupported');
+      return null;
+    }
+
+    // Release any previous stream to prevent simultaneous mic capture
+    releaseStream();
+
+    const audioConstraints: MediaTrackConstraints = {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+      ...(selectedDeviceId && selectedDeviceId !== 'default'
+        ? { deviceId: { exact: selectedDeviceId } }
+        : {}),
+    };
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
+      const tracks = stream.getAudioTracks();
+      if (tracks.length === 0) {
+        stream.getTracks().forEach((t) => t.stop());
+        setMicStatus('unsupported');
+        setMicErrorReason('not-found');
+        return null;
+      }
+
+      const primaryTrack = tracks[0];
+      primaryTrack.enabled = true;
+      trackMutedRef.current = Boolean(primaryTrack.muted);
+      primaryTrack.onmute = () => {
+        trackMutedRef.current = true;
+      };
+      primaryTrack.onunmute = () => {
+        trackMutedRef.current = false;
+      };
+
+      streamRef.current = stream;
+      await refreshDevices();
+      return stream;
+    } catch (err) {
+      const classified = classifyGetUserMediaError(err);
+      setMicStatus(classified.status);
+      setMicErrorReason(classified.reason);
+      return null;
+    }
+  }, [refreshDevices, releaseStream, selectedDeviceId]);
+
+  const startMicTest = useCallback(async (): Promise<boolean> => {
+    setMicErrorReason(null);
+    setMicTestDetectedVoice(false);
+    peakLevelRef.current = 0;
+
+    const stream = await openMicStream();
+    if (!stream) return false;
+
+    startMeter(stream);
+    setMicStatus('testing');
+    return true;
+  }, [openMicStream, startMeter]);
+
+  const stopMicTest = useCallback(() => {
+    releaseStream();
+    setMicStatus('idle');
+  }, [releaseStream]);
+
+  const startRecording = useCallback(async (): Promise<boolean> => {
+    if (typeof MediaRecorder === 'undefined') {
+      setMicStatus('unsupported');
+      setMicErrorReason('unsupported');
       return false;
     }
 
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: 1,
-          sampleRate: TARGET_SAMPLE_RATE,
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      });
-      streamRef.current = stream;
-      startMeter(stream);
+    setMicErrorReason(null);
+    setMicTestDetectedVoice(false);
+    peakLevelRef.current = 0;
 
+    const stream = await openMicStream();
+    if (!stream) return false;
+
+    try {
+      startMeter(stream);
       const preferredMime = pickRecorderMimeType();
       const recorder = preferredMime
         ? new MediaRecorder(stream, { mimeType: preferredMime })
@@ -201,23 +358,30 @@ export function useAudioRecorder() {
       setMicStatus('recording');
       return true;
     } catch {
-      stopTimer();
-      stopMeter();
+      releaseStream();
       setMicStatus('denied');
+      setMicErrorReason('busy');
       return false;
     }
-  }, [startMeter, stopMeter, stopTimer]);
+  }, [openMicStream, releaseStream, startMeter, stopTimer]);
 
-  const stopRecording = useCallback((): Promise<Blob | null> => {
+  const stopRecordingWithMeta = useCallback((): Promise<{
+    blob: Blob | null;
+    hadVoiceInput: boolean;
+    wasMuted: boolean;
+  }> => {
     return new Promise((resolve) => {
       stopTimer();
       stopMeter();
       const recorder = recorderRef.current;
+      const hadVoiceInput = peakLevelRef.current >= MIN_VOICE_PEAK;
+      const wasMuted = trackMutedRef.current;
+
       if (!recorder || recorder.state === 'inactive') {
         streamRef.current?.getTracks().forEach((t) => t.stop());
         streamRef.current = null;
         setMicStatus('idle');
-        resolve(null);
+        resolve({ blob: null, hadVoiceInput, wasMuted });
         return;
       }
 
@@ -228,11 +392,11 @@ export function useAudioRecorder() {
         recorderRef.current = null;
         setMicStatus('idle');
         if (rawBlob.size === 0) {
-          resolve(null);
+          resolve({ blob: null, hadVoiceInput, wasMuted });
           return;
         }
         const wavBlob = await convertBlobTo16kMonoWav(rawBlob);
-        resolve(wavBlob);
+        resolve({ blob: wavBlob, hadVoiceInput, wasMuted });
       };
 
       try {
@@ -246,17 +410,32 @@ export function useAudioRecorder() {
     });
   }, [stopMeter, stopTimer]);
 
+  const stopRecording = useCallback(async (): Promise<Blob | null> => {
+    const res = await stopRecordingWithMeta();
+    return res.blob;
+  }, [stopRecordingWithMeta]);
+
   useEffect(() => {
     return () => {
-      stopTimer();
-      stopMeter();
-      if (recorderRef.current && recorderRef.current.state !== 'inactive') {
-        recorderRef.current.stop();
-      }
-      streamRef.current?.getTracks().forEach((t) => t.stop());
-      streamRef.current = null;
+      releaseStream();
     };
-  }, [stopMeter, stopTimer]);
+  }, [releaseStream]);
 
-  return { micStatus, audioLevel, audioBands, recordingSeconds, startRecording, stopRecording };
+  return {
+    micStatus,
+    micErrorReason,
+    audioLevel,
+    audioBands,
+    recordingSeconds,
+    devices,
+    selectedDeviceId,
+    setSelectedDeviceId,
+    refreshDevices,
+    micTestDetectedVoice,
+    startMicTest,
+    stopMicTest,
+    startRecording,
+    stopRecording,
+    stopRecordingWithMeta,
+  };
 }

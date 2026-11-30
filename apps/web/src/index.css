@@ -3,16 +3,25 @@
 @tailwind utilities;
 
 @layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
   html {
     font-size: 16px;
     background-color: #F8FAFC;
     color: #172554;
+    max-width: 100%;
     overflow-x: clip;
   }
 
   body {
     min-height: 100vh;
+    max-width: 100%;
     overflow-x: clip;
+    overflow-wrap: break-word;
   }
 
   button:focus-visible,

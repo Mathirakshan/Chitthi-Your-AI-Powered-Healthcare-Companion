@@ -56,9 +56,16 @@ export function VoiceAssistant({
 
   const {
     isListening,
+    isTestingMic,
     isTranscribing,
     micStatus,
     recordingSeconds,
+    devices,
+    selectedDeviceId,
+    setSelectedDeviceId,
+    micTestDetectedVoice,
+    toggleMicTest,
+    stopMicTest,
     audioLevel: micAudioLevel,
     audioBands: micAudioBands,
     error: transcriptionError,
@@ -71,12 +78,12 @@ export function VoiceAssistant({
   });
 
   useEffect(() => {
-    onBusyChange?.(isListening || isTranscribing || asking || isSpeaking);
-  }, [asking, isListening, isSpeaking, isTranscribing, onBusyChange]);
+    onBusyChange?.(isListening || isTestingMic || isTranscribing || asking || isSpeaking);
+  }, [asking, isListening, isSpeaking, isTestingMic, isTranscribing, onBusyChange]);
 
   const combinedError = qaError || transcriptionError;
 
-  const robotState: RobotState = isListening
+  const robotState: RobotState = isListening || isTestingMic
     ? 'listening'
     : asking || isTranscribing
     ? 'thinking'
@@ -88,12 +95,10 @@ export function VoiceAssistant({
     ? 'success'
     : 'idle';
 
-  const activeAudioLevel = isListening ? micAudioLevel : isSpeaking ? speechAudioLevel : 0;
-  const activeAudioBands = isListening
-    ? micAudioBands
-    : isSpeaking
-    ? speechAudioBands
-    : undefined;
+  const activeAudioLevel =
+    isListening || isTestingMic ? micAudioLevel : isSpeaking ? speechAudioLevel : 0;
+  const activeAudioBands =
+    isListening || isTestingMic ? micAudioBands : isSpeaking ? speechAudioBands : undefined;
 
   const formattedDuration = `${Math.floor(recordingSeconds / 60)}:${String(recordingSeconds % 60).padStart(2, '0')}`;
 
@@ -111,6 +116,7 @@ export function VoiceAssistant({
         inputRef.current?.focus();
       }
     } else {
+      if (isTestingMic) stopMicTest();
       onStopSpeaking();
       await startListening();
     }
@@ -161,22 +167,22 @@ export function VoiceAssistant({
             }
           />
 
-          <div className="mt-2">
+          <div className="mt-2 max-w-full overflow-hidden">
             <VoiceVisualizer
-              active={isListening || isSpeaking}
-              mode={isListening ? 'listening' : 'speaking'}
+              active={isListening || isTestingMic || isSpeaking}
+              mode={isListening || isTestingMic ? 'listening' : 'speaking'}
               audioLevel={activeAudioLevel}
               audioBands={activeAudioBands}
             />
           </div>
 
-          <h2 className="mt-2 text-xl font-bold text-ink sm:text-2xl">
+          <h2 className="mt-2 break-words text-xl font-bold text-ink sm:text-2xl">
             {strings.talkToChitthiTitle}
           </h2>
-          <p className="mt-1 max-w-md text-sm text-muted">{strings.talkToChitthiSubtitle}</p>
+          <p className="mt-1 max-w-md break-words text-sm text-muted">{strings.talkToChitthiSubtitle}</p>
 
-          {(isListening || isTranscribing || asking) && (
-            <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-primary/25 bg-primary/5 px-3.5 py-1.5 text-xs font-semibold text-primary">
+          {(isListening || isTestingMic || isTranscribing || asking) && (
+            <div className="mt-3 inline-flex max-w-full flex-wrap items-center justify-center gap-2 rounded-full border border-primary/25 bg-primary/5 px-3.5 py-1.5 text-xs font-semibold text-primary">
               {isListening ? (
                 <>
                   <span className="h-2 w-2 rounded-full bg-danger animate-ping" />
@@ -184,11 +190,57 @@ export function VoiceAssistant({
                     {strings.recording} ({formattedDuration})
                   </span>
                 </>
+              ) : isTestingMic ? (
+                <>
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      micTestDetectedVoice ? 'bg-success' : 'bg-amber-500 animate-pulse'
+                    }`}
+                  />
+                  <span>
+                    {micTestDetectedVoice
+                      ? 'Voice detected! Microphone is working.'
+                      : 'Speak now to test your microphone...'}
+                  </span>
+                </>
               ) : (
                 <span>{isTranscribing ? strings.transcribingLabel : strings.robotStatusLabels.thinking}</span>
               )}
             </div>
           )}
+
+          {/* Microphone Device Selector & Live Test */}
+          <div className="mt-4 flex w-full max-w-xl flex-col gap-2 rounded-2xl border border-stroke bg-canvas/70 p-2.5 sm:flex-row sm:items-center">
+            <select
+              aria-label="Select microphone"
+              value={selectedDeviceId}
+              disabled={isListening || isTranscribing || isTestingMic}
+              onChange={(e) => setSelectedDeviceId(e.target.value)}
+              className="min-h-[44px] min-w-0 flex-1 truncate rounded-xl border border-stroke bg-white px-3 text-xs font-medium text-ink disabled:opacity-60 sm:text-sm"
+            >
+              {devices.length === 0 ? (
+                <option value="">Default Microphone</option>
+              ) : (
+                devices.map((d) => (
+                  <option key={d.deviceId} value={d.deviceId}>
+                    {d.label}
+                  </option>
+                ))
+              )}
+            </select>
+            <button
+              type="button"
+              onClick={toggleMicTest}
+              disabled={isListening || isTranscribing || asking}
+              className={`inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl border px-3.5 text-xs font-semibold transition disabled:opacity-50 ${
+                isTestingMic
+                  ? 'border-danger/40 bg-red-50 text-danger'
+                  : 'border-stroke bg-white text-ink hover:border-primary/40'
+              }`}
+            >
+              {isTestingMic ? 'Stop Mic Test' : 'Test Mic'}
+            </button>
+          </div>
 
           {micStatus === 'denied' && !transcriptionError && (
             <p className="mt-2 text-xs font-medium text-warning">{strings.micDeniedMsg}</p>

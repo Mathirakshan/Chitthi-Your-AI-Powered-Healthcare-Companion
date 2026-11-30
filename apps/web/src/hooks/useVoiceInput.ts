@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SupportedLanguage } from '@chitthi/shared';
 import type { UIStrings } from '../i18n/translations';
-import { useAudioRecorder } from './useAudioRecorder';
+import { useAudioRecorder, type MicErrorReason } from './useAudioRecorder';
 import { api } from '../services/api';
 
 export interface UseVoiceInputOptions {
@@ -10,9 +10,37 @@ export interface UseVoiceInputOptions {
   onLiveTranscript?: (text: string) => void;
 }
 
+function formatMicError(reason: MicErrorReason, strings: UIStrings): string {
+  if (reason === 'unsupported') return strings.transcriptionErrors.micUnsupported;
+  if (reason === 'not-found') {
+    return 'No microphone was found. Connect a built-in, USB, or headset microphone and check Windows Sound settings.';
+  }
+  if (reason === 'busy') {
+    return 'Microphone is currently in use by another app or blocked by Windows 11 privacy settings (Settings → Privacy & security → Microphone).';
+  }
+  if (reason === 'muted' || reason === 'silent') {
+    return 'No sound was detected from your microphone. Check that your mic is not muted and Windows microphone input volume is turned up.';
+  }
+  return strings.transcriptionErrors.micDenied;
+}
+
 export function useVoiceInput({ language, strings }: UseVoiceInputOptions) {
-  const { micStatus, audioLevel, audioBands, recordingSeconds, startRecording, stopRecording } =
-    useAudioRecorder();
+  const {
+    micStatus,
+    micErrorReason,
+    audioLevel,
+    audioBands,
+    recordingSeconds,
+    devices,
+    selectedDeviceId,
+    setSelectedDeviceId,
+    refreshDevices,
+    micTestDetectedVoice,
+    startMicTest,
+    stopMicTest,
+    startRecording,
+    stopRecordingWithMeta,
+  } = useAudioRecorder();
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -34,16 +62,23 @@ export function useVoiceInput({ language, strings }: UseVoiceInputOptions) {
     setError(null);
     const started = await startRecording();
     if (!started) {
-      const errMsgs = stringsRef.current.transcriptionErrors;
-      setError(
-        !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia
-          ? errMsgs.micUnsupported
-          : errMsgs.micDenied
-      );
+      setError(formatMicError(micErrorReason ?? 'denied', stringsRef.current));
       return false;
     }
     return true;
-  }, [isTranscribing, startRecording]);
+  }, [isTranscribing, micErrorReason, startRecording]);
+
+  const toggleMicTest = useCallback(async () => {
+    setError(null);
+    if (micStatus === 'testing') {
+      stopMicTest();
+      return;
+    }
+    const ok = await startMicTest();
+    if (!ok) {
+      setError(formatMicError(micErrorReason ?? 'denied', stringsRef.current));
+    }
+  }, [micErrorReason, micStatus, startMicTest, stopMicTest]);
 
   const stopListening = useCallback(async (): Promise<string | null> => {
     if (isStoppingRef.current) return null;
@@ -52,9 +87,19 @@ export function useVoiceInput({ language, strings }: UseVoiceInputOptions) {
     const activeLang = languageRef.current;
 
     try {
-      const blob = await stopRecording();
+      const { blob, hadVoiceInput, wasMuted } = await stopRecordingWithMeta();
       if (!blob || blob.size === 0) {
         setError(activeStrings.transcriptionErrors.emptyAudio);
+        return null;
+      }
+
+      if (wasMuted) {
+        setError(formatMicError('muted', activeStrings));
+        return null;
+      }
+
+      if (!hadVoiceInput && blob.size < 8000) {
+        setError(formatMicError('silent', activeStrings));
         return null;
       }
 
@@ -79,13 +124,21 @@ export function useVoiceInput({ language, strings }: UseVoiceInputOptions) {
     } finally {
       isStoppingRef.current = false;
     }
-  }, [stopRecording]);
+  }, [stopRecordingWithMeta]);
 
   return {
     isListening: micStatus === 'recording',
+    isTestingMic: micStatus === 'testing',
     isTranscribing,
     micStatus,
     recordingSeconds,
+    devices,
+    selectedDeviceId,
+    setSelectedDeviceId,
+    refreshDevices,
+    micTestDetectedVoice,
+    toggleMicTest,
+    stopMicTest,
     audioLevel,
     audioBands,
     error,

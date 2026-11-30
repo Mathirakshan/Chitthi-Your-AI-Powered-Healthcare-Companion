@@ -70,7 +70,7 @@ export function LanguageSelector({
               onClick={() => onChange(lang.code)}
               aria-pressed={active}
               aria-label={lang.englishLabel}
-              className={`flex min-h-[44px] items-center justify-center rounded-full px-2 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 sm:px-3 sm:text-xs ${
+              className={`flex min-h-[44px] items-center justify-center rounded-full px-1.5 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 sm:px-3 sm:text-xs ${
                 active ? 'bg-primary text-white shadow-sm' : 'text-muted hover:text-ink'
               }`}
             >
