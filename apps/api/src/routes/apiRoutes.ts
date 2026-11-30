@@ -15,7 +15,7 @@ import { extractDocumentText, getOcrCapabilities, OcrError } from '../services/o
 import { extractStructuredInstructions } from '../services/extractionService.js';
 import { answerGroundedQuestion, generateExplanation } from '../services/qaService.js';
 import { synthesizeSpeech, transcribeAudio, TranscriptionError } from '../services/voiceService.js';
-import { createTeachBackQuestion, verifyTeachBackAnswer } from '../services/teachbackService.js';
+import { createTeachBackQuestion, verifyTeachBackAnswerAsync } from '../services/teachbackService.js';
 import { buildCaregiverSummary } from '../services/consentService.js';
 import {
   matchesFileSignature,
@@ -544,7 +544,7 @@ apiRouter.post('/teachback/questions', (req: Request, res: Response) => {
   return sendSuccess(res, question, requestId);
 });
 
-apiRouter.post('/teachback/verify', (req: Request, res: Response) => {
+apiRouter.post('/teachback/verify', async (req: Request, res: Response) => {
   const requestId = getReqId(req);
   const parsed = z
     .object({
@@ -558,7 +558,7 @@ apiRouter.post('/teachback/verify', (req: Request, res: Response) => {
     return sendError(res, 'INVALID_PAYLOAD', 'questionId, transcript, and language are required.', requestId, 400);
   }
 
-  const verification = verifyTeachBackAnswer({
+  const verification = await verifyTeachBackAnswerAsync({
     questionId: parsed.data.questionId,
     transcript: parsed.data.transcript,
     language: parsed.data.language,

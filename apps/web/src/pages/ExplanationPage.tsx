@@ -57,6 +57,12 @@ export function ExplanationPage({
 }: ExplanationPageProps) {
   const [activeCardIdx, setActiveCardIdx] = useState<number | null>(null);
   const robotState = explanationError ? 'warning' : isSpeaking ? 'speaking' : 'idle';
+  const allInstructionsSpeech = [
+    explanation.summary,
+    ...explanation.sections.map((sec) => `${sec.title}. ${sec.text}`),
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   useEffect(() => {
     if (!isSpeaking) {
@@ -121,7 +127,7 @@ export function ExplanationPage({
                 type="button"
                 onClick={() => {
                   setActiveCardIdx(null);
-                  onSpeak(explanation.summary, 1.0);
+                  onSpeak(allInstructionsSpeech, 1.0);
                 }}
                 className="inline-flex min-h-[46px] items-center gap-2 rounded-full bg-primary px-5 text-sm font-bold text-white shadow-glow"
               >
@@ -146,7 +152,7 @@ export function ExplanationPage({
               type="button"
               onClick={() => {
                 setActiveCardIdx(null);
-                onSpeak(explanation.summary, 1.0);
+                onSpeak(allInstructionsSpeech, 1.0);
               }}
               className="inline-flex min-h-[46px] items-center gap-1.5 rounded-full border border-stroke bg-white px-4 text-sm font-semibold text-ink"
             >
@@ -158,7 +164,7 @@ export function ExplanationPage({
               type="button"
               onClick={() => {
                 setActiveCardIdx(null);
-                onSpeak(explanation.summary, 0.8);
+                onSpeak(allInstructionsSpeech, 0.8);
               }}
               className="inline-flex min-h-[46px] items-center gap-1.5 rounded-full border border-stroke bg-white px-4 text-sm font-semibold text-ink"
             >

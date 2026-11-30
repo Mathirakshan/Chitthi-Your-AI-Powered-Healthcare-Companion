@@ -72,6 +72,7 @@ export function useVoiceInput({ language, strings, onLiveTranscript }: UseVoiceI
   const interimTranscriptRef = useRef<string>('');
   const recognitionFailedRef = useRef<string | null>(null);
   const isListeningRef = useRef<boolean>(false);
+  const isStoppingRef = useRef<boolean>(false);
 
   stringsRef.current = strings;
   onLiveTranscriptRef.current = onLiveTranscript;
@@ -197,77 +198,89 @@ export function useVoiceInput({ language, strings, onLiveTranscript }: UseVoiceI
   }, [startBrowserRecognition, startRecording]);
 
   const stopListening = useCallback(async (): Promise<string | null> => {
+    if (isStoppingRef.current) return null;
+    isStoppingRef.current = true;
     isListeningRef.current = false;
     const activeStrings = stringsRef.current;
     const activeLang = languageRef.current;
 
-    if (recognitionRef.current) {
-      recognitionRef.current.onend = null;
-      try {
-        recognitionRef.current.stop();
-      } catch {
-        // Ignore stop errors
-      }
-    }
-
-    // Give browser SpeechRecognition a brief moment to flush final segment before reading
-    await new Promise((r) => setTimeout(r, 180));
-    const blob = await stopRecording();
-
-    const browserTranscript = [finalTranscriptRef.current, interimTranscriptRef.current]
-      .filter(Boolean)
-      .join(' ')
-      .trim();
-
-    if (recognitionRef.current) {
-      recognitionRef.current.abort();
-      recognitionRef.current = null;
-    }
-    setInterimTranscript('');
-
-    if (browserTranscript) {
-      return browserTranscript;
-    }
-
-    // If browser SpeechRecognition was denied mic access explicitly
-    if (
-      recognitionFailedRef.current === 'not-allowed' ||
-      recognitionFailedRef.current === 'service-not-allowed'
-    ) {
-      setError(activeStrings.transcriptionErrors.micDenied);
-      return null;
-    }
-
-    // Fall back to server STT when browser SpeechRecognition isn't supported or didn't produce text
-    if (blob && blob.size > 0) {
-      setIsTranscribing(true);
-      try {
-        const res = await api.transcribeAudio(blob, activeLang);
-        if (res.transcript && res.transcript.trim()) {
-          return res.transcript.trim();
+    try {
+      if (recognitionRef.current) {
+        recognitionRef.current.onend = null;
+        try {
+          recognitionRef.current.stop();
+        } catch {
+          // Ignore stop errors
         }
-        setError(activeStrings.transcriptionErrors.noSpeech);
+      }
+
+      // Give browser SpeechRecognition a brief moment to flush final segment before reading
+      await new Promise((r) => setTimeout(r, 150));
+      const blob = await stopRecording();
+
+      const browserTranscript = [finalTranscriptRef.current, interimTranscriptRef.current]
+        .filter(Boolean)
+        .join(' ')
+        .trim();
+
+      if (recognitionRef.current) {
+        recognitionRef.current.abort();
+        recognitionRef.current = null;
+      }
+      setInterimTranscript('');
+
+      // If browser SpeechRecognition was denied mic access explicitly
+      if (
+        !blob &&
+        (recognitionFailedRef.current === 'not-allowed' ||
+          recognitionFailedRef.current === 'service-not-allowed')
+      ) {
+        setError(activeStrings.transcriptionErrors.micDenied);
         return null;
-      } catch (err) {
-        if (recognitionFailedRef.current === 'no-speech') {
+      }
+
+      // Prefer Sarvam STT (supports Tamil, Hindi, English & Tamil-English codemix),
+      // falling back to live browser transcript if server STT is unavailable
+      if (blob && blob.size > 0) {
+        setIsTranscribing(true);
+        try {
+          const res = await api.transcribeAudio(blob, activeLang);
+          if (res.transcript && res.transcript.trim()) {
+            return res.transcript.trim();
+          }
+          if (browserTranscript) return browserTranscript;
           setError(activeStrings.transcriptionErrors.noSpeech);
-        } else if (err instanceof Error && err.message) {
-          setError(err.message);
-        } else {
-          setError(activeStrings.transcriptionErrors.serverUnavailable);
+          return null;
+        } catch (err) {
+          if (browserTranscript) {
+            return browserTranscript;
+          }
+          if (recognitionFailedRef.current === 'no-speech') {
+            setError(activeStrings.transcriptionErrors.noSpeech);
+          } else if (err instanceof Error && err.message) {
+            setError(err.message);
+          } else {
+            setError(activeStrings.transcriptionErrors.serverUnavailable);
+          }
+          return null;
+        } finally {
+          setIsTranscribing(false);
         }
-        return null;
-      } finally {
-        setIsTranscribing(false);
       }
-    }
 
-    if (recognitionFailedRef.current === 'no-speech') {
-      setError(activeStrings.transcriptionErrors.noSpeech);
-    } else {
-      setError(activeStrings.transcriptionErrors.emptyAudio);
+      if (browserTranscript) {
+        return browserTranscript;
+      }
+
+      if (recognitionFailedRef.current === 'no-speech') {
+        setError(activeStrings.transcriptionErrors.noSpeech);
+      } else {
+        setError(activeStrings.transcriptionErrors.emptyAudio);
+      }
+      return null;
+    } finally {
+      isStoppingRef.current = false;
     }
-    return null;
   }, [stopRecording]);
 
   return {

@@ -91,6 +91,7 @@ export function VoiceAssistant({
   const combinedError = qaError || transcriptionError;
 
   const handleMicToggle = async () => {
+    if (isTranscribing || asking) return;
     setQaError(null);
     clearTranscriptionError();
 
@@ -99,6 +100,7 @@ export function VoiceAssistant({
       if (transcript) {
         setRecognizedSpeech(transcript);
         setQuestionText(transcript);
+        await handleAsk(transcript);
       }
     } else {
       onStopSpeaking();
@@ -108,7 +110,7 @@ export function VoiceAssistant({
 
   const handleAsk = async (textToAsk?: string) => {
     const q = (textToAsk ?? questionText).trim();
-    if (!q) return;
+    if (!q || asking) return;
     setQaError(null);
     clearTranscriptionError();
     setAsking(true);

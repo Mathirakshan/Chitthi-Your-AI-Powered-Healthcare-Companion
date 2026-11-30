@@ -9,27 +9,35 @@ import type {
 import { documentStore } from '../storage/documentStore.js';
 import { getConfirmedFacts } from './qaService.js';
 
-const DISTRACTOR_POOLS: Record<SupportedLanguage, Record<'timing' | 'dosage' | 'duration', string[]>> = {
+type TeachBackField = 'timing' | 'dosage' | 'frequency' | 'duration' | 'precautions';
+
+const DISTRACTOR_POOLS: Record<SupportedLanguage, Record<TeachBackField, string[]>> = {
   'en-IN': {
     timing: ['Before breakfast', 'After food', 'At bedtime', 'Only when needed'],
     dosage: ['1 tablet', '2 tablets', 'Half tablet', '5 ml'],
+    frequency: ['Once daily', 'Twice daily', 'Three times daily', 'Every 12 hours'],
     duration: ['3 days', '5 days', '7 days', '14 days'],
+    precautions: ['Drink plenty of water', 'Avoid driving if drowsy', 'Complete the full course'],
   },
   'ta-IN': {
     timing: ['காலை உணவுக்கு முன்', 'உணவுக்குப் பிறகு', 'இரவு தூங்கும் முன்', 'தேவைப்படும்போது மட்டும்'],
     dosage: ['1 மாத்திரை', '2 மாத்திரைகள்', 'அரை மாத்திரை', '5 மிலி'],
+    frequency: ['நாளொன்றுக்கு 1 முறை', 'நாளொன்றுக்கு 2 முறை', 'நாளொன்றுக்கு 3 முறை'],
     duration: ['3 நாட்கள்', '5 நாட்கள்', '7 நாட்கள்', '14 நாட்கள்'],
+    precautions: ['நிறைய தண்ணீர் குடிக்கவும்', 'முழு மருந்தையும் தவறாமல் எடுத்துக்கொள்ளவும்'],
   },
   'hi-IN': {
     timing: ['सुबह खाली पेट', 'खाने के बाद', 'रात को सोते समय', 'केवल आवश्यकता होने पर'],
     dosage: ['1 गोली', '2 गोलियाँ', 'आधी गोली', '5 मिली'],
+    frequency: ['दिन में एक बार', 'दिन में दो बार', 'दिन में तीन बार'],
     duration: ['3 दिन', '5 दिन', '7 दिन', '14 दिन'],
+    precautions: ['खूब पानी पिएं', 'पूरा कोर्स समय पर पूरा करें'],
   },
 };
 
 function buildMultipleChoiceOptions(
   expectedValue: string,
-  field: 'timing' | 'dosage' | 'duration',
+  field: TeachBackField,
   language: SupportedLanguage
 ): string[] {
   const pool = DISTRACTOR_POOLS[language][field];
@@ -50,21 +58,35 @@ export function createTeachBackQuestion(params: {
   const candidates: Array<{
     instructionId: string;
     medName: string;
-    field: 'timing' | 'dosage' | 'duration';
+    field: TeachBackField;
     expectedValue: string;
   }> = [];
 
   for (const fact of confirmed) {
-    if (fact.type !== 'medicine') continue;
-    const medName = fact.fields.medicineName || 'this medicine';
-    if (fact.fields.timing) {
-      candidates.push({ instructionId: fact.instructionId, medName, field: 'timing', expectedValue: fact.fields.timing });
-    }
-    if (fact.fields.dosage) {
-      candidates.push({ instructionId: fact.instructionId, medName, field: 'dosage', expectedValue: fact.fields.dosage });
-    }
-    if (fact.fields.duration) {
-      candidates.push({ instructionId: fact.instructionId, medName, field: 'duration', expectedValue: fact.fields.duration });
+    if (fact.type === 'medicine') {
+      const medName = fact.fields.medicineName || 'this medicine';
+      if (fact.fields.timing) {
+        candidates.push({ instructionId: fact.instructionId, medName, field: 'timing', expectedValue: fact.fields.timing });
+      }
+      if (fact.fields.dosage) {
+        candidates.push({ instructionId: fact.instructionId, medName, field: 'dosage', expectedValue: fact.fields.dosage });
+      }
+      if (fact.fields.frequency) {
+        candidates.push({ instructionId: fact.instructionId, medName, field: 'frequency', expectedValue: fact.fields.frequency });
+      }
+      if (fact.fields.duration) {
+        candidates.push({ instructionId: fact.instructionId, medName, field: 'duration', expectedValue: fact.fields.duration });
+      }
+      if (fact.fields.precautions) {
+        candidates.push({ instructionId: fact.instructionId, medName, field: 'precautions', expectedValue: fact.fields.precautions });
+      }
+    } else if (fact.fields.precautions) {
+      candidates.push({
+        instructionId: fact.instructionId,
+        medName: language === 'ta-IN' ? 'உங்கள் சிகிச்சை' : language === 'hi-IN' ? 'आपके उपचार' : 'your care',
+        field: 'precautions',
+        expectedValue: fact.fields.precautions,
+      });
     }
   }
 
@@ -80,21 +102,27 @@ export function createTeachBackQuestion(params: {
   const { instructionId, medName, field, expectedValue } = chosen;
   const questionId = `tbq_${crypto.randomBytes(6).toString('hex')}`;
 
-  const questionTemplates: Record<SupportedLanguage, Record<string, string>> = {
+  const questionTemplates: Record<SupportedLanguage, Record<TeachBackField, string>> = {
     'en-IN': {
       timing: `Just to double-check together: when does your document say to take ${medName}?`,
       dosage: `Just to double-check together: how much ${medName} does your document say to take each time?`,
+      frequency: `Just to double-check together: how many times should you take ${medName}?`,
       duration: `Just to double-check together: for how many days should you take ${medName}?`,
+      precautions: `Just to double-check together: what special precaution is written for ${medName}?`,
     },
     'ta-IN': {
       timing: `உறுதிப்படுத்திக் கொள்ள: ${medName} மருந்தை எப்போது எடுக்க வேண்டும் என ஆவணத்தில் உள்ளது?`,
       dosage: `உறுதிப்படுத்திக் கொள்ள: ${medName} ஒரு முறைக்கு எவ்வளவு எடுக்க வேண்டும் என ஆவணத்தில் உள்ளது?`,
+      frequency: `உறுதிப்படுத்திக் கொள்ள: ${medName} ஒரு நாளைக்கு எத்தனை முறை எடுக்க வேண்டும் என ஆவணத்தில் உள்ளது?`,
       duration: `உறுதிப்படுத்திக் கொள்ள: ${medName} எத்தனை நாட்களுக்கு எடுக்க வேண்டும் என ஆவணத்தில் உள்ளது?`,
+      precautions: `உறுதிப்படுத்திக் கொள்ள: ${medName} குறித்து ஆவணத்தில் என்ன முக்கிய எச்சரிக்கை உள்ளது?`,
     },
     'hi-IN': {
       timing: `आइए साथ में जांच लें: आपके दस्तावेज़ के अनुसार ${medName} कब लेनी है?`,
       dosage: `आइए साथ में जांच लें: दस्तावेज़ के अनुसार एक बार में ${medName} की कितनी मात्रा लेनी है?`,
+      frequency: `आइए साथ में जांच लें: दस्तावेज़ के अनुसार ${medName} दिन में कितनी बार लेनी है?`,
       duration: `आइए साथ में जांच लें: दस्तावेज़ के अनुसार ${medName} कितने दिनों तक लेनी है?`,
+      precautions: `आइए साथ में जांच लें: ${medName} के बारे में दस्तावेज़ में क्या सावधानी लिखी है?`,
     },
   };
 
@@ -242,4 +270,97 @@ export function verifyTeachBackAnswer(params: {
         : `No worries at all—let's check the document together. It says "${stored.expectedValue}". If anything feels unclear, please ask your doctor.`,
     demoMode,
   };
+}
+
+export async function verifyTeachBackAnswerAsync(params: {
+  questionId: string;
+  transcript: string;
+  language: SupportedLanguage;
+  demoMode: boolean;
+}): Promise<TeachBackVerifyResponse | null> {
+  const syncResult = verifyTeachBackAnswer(params);
+  if (!syncResult || syncResult.result !== 'try_again') {
+    return syncResult;
+  }
+
+  const stored = documentStore.getTeachBackQuestion(params.questionId);
+  const geminiApiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!stored || !geminiApiKey) {
+    return syncResult;
+  }
+
+  const langName =
+    params.language === 'ta-IN' ? 'Tamil' : params.language === 'hi-IN' ? 'Hindi' : 'English';
+  const model =
+    process.env.GEMINI_EXPLANATION_MODEL?.trim() ||
+    process.env.GEMINI_OCR_MODEL?.trim() ||
+    'gemini-3.5-flash-lite';
+
+  try {
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${geminiApiKey}`,
+      {
+        method: 'POST',
+        signal: AbortSignal.timeout(10000),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [
+              {
+                text:
+                  `You evaluate a patient's teach-back answer strictly against the confirmed prescription value. ` +
+                  `Never mark an incorrect dosage, timing, frequency, duration, or precaution as correct. ` +
+                  `Understand Tamil, Hindi, English, Tanglish, and Hinglish. ` +
+                  `Write gentle, clear feedback in natural ${langName}. ` +
+                  `Return strict JSON: {"correct": boolean, "feedback": "string"}.`,
+              },
+            ],
+          },
+          contents: [
+            {
+              parts: [
+                {
+                  text: `Question: ${stored.questionText}\nConfirmed Expected Value: "${stored.expectedValue}"\nPatient Answer: "${params.transcript}"`,
+                },
+              ],
+            },
+          ],
+          generationConfig: { responseMimeType: 'application/json' },
+        }),
+      }
+    );
+
+    if (response.ok) {
+      const data = (await response.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      };
+      const raw = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (raw) {
+        const parsed = JSON.parse(raw) as { correct?: boolean; feedback?: string };
+        if (parsed.correct === true) {
+          const completedCount = documentStore.markTeachBackCompleted(
+            stored.documentId,
+            `${stored.instructionId}:${stored.field}`
+          );
+          return {
+            result: 'correct',
+            feedback: parsed.feedback || syncResult.feedback,
+            completedCount,
+            demoMode: false,
+          };
+        }
+        if (parsed.feedback) {
+          return {
+            result: 'try_again',
+            feedback: parsed.feedback,
+            demoMode: false,
+          };
+        }
+      }
+    }
+  } catch {
+    // Fall back safely to deterministic feedback
+  }
+
+  return syncResult;
 }

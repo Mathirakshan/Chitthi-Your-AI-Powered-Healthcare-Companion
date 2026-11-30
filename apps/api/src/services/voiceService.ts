@@ -8,9 +8,9 @@ const SARVAM_LANG_MAP: Record<SupportedLanguage, string> = {
 };
 
 const SARVAM_SPEAKER_MAP: Record<SupportedLanguage, string> = {
-  'en-IN': 'meera',
-  'ta-IN': 'meera',
-  'hi-IN': 'meera',
+  'en-IN': 'priya',
+  'ta-IN': 'kavitha',
+  'hi-IN': 'ritu',
 };
 
 export class TranscriptionError extends Error {
@@ -59,6 +59,7 @@ export async function transcribeAudio(params: {
 
     const response = await fetch('https://api.sarvam.ai/speech-to-text', {
       method: 'POST',
+      signal: AbortSignal.timeout(20000),
       headers: {
         'api-subscription-key': sarvamApiKey,
       },
@@ -117,6 +118,7 @@ export async function synthesizeSpeech(params: {
     try {
       const response = await fetch('https://api.sarvam.ai/text-to-speech', {
         method: 'POST',
+        signal: AbortSignal.timeout(15000),
         headers: {
           'Content-Type': 'application/json',
           'api-subscription-key': sarvamApiKey,
@@ -125,8 +127,8 @@ export async function synthesizeSpeech(params: {
           inputs: [text.slice(0, 500)],
           target_language_code: SARVAM_LANG_MAP[language],
           speaker: SARVAM_SPEAKER_MAP[language],
-          model: 'bulbul:v2',
-          enable_preprocessing: true,
+          model: 'bulbul:v3',
+          speech_sample_rate: 16000,
         }),
       });
 
@@ -140,6 +142,8 @@ export async function synthesizeSpeech(params: {
             demoMode: false,
           };
         }
+      } else {
+        safeLogger.warn('Sarvam TTS returned non-OK status', { status: response.status, language });
       }
     } catch {
       safeLogger.warn('Sarvam TTS unavailable, using browser fallback');

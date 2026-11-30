@@ -5,6 +5,35 @@ import { api } from '../services/api';
 const BAND_COUNT = 12;
 const ZERO_BANDS = new Array<number>(BAND_COUNT).fill(0);
 
+function splitSpeechChunks(text: string, maxLen = 420): string[] {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (!clean) return [];
+  if (clean.length <= maxLen) return [clean];
+
+  const sentences = clean.split(/(?<=[.!?।])\s+/);
+  const chunks: string[] = [];
+  let current = '';
+
+  for (const s of sentences) {
+    if (!s) continue;
+    if ((current + ' ' + s).trim().length <= maxLen) {
+      current = (current + ' ' + s).trim();
+    } else {
+      if (current) chunks.push(current);
+      if (s.length <= maxLen) {
+        current = s;
+      } else {
+        for (let i = 0; i < s.length; i += maxLen) {
+          chunks.push(s.slice(i, i + maxLen));
+        }
+        current = '';
+      }
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks;
+}
+
 function pickBestVoice(voices: SpeechSynthesisVoice[], language: SupportedLanguage): SpeechSynthesisVoice | null {
   if (!voices.length) return null;
   const target = language.toLowerCase();
@@ -29,6 +58,7 @@ export function useSpeech() {
   const boundaryPulseRef = useRef<number>(0);
   const lastBoundaryTimeRef = useRef<number>(0);
   const speakingActiveRef = useRef(false);
+  const speakSeqRef = useRef(0);
   const voicesRef = useRef<SpeechSynthesisVoice[]>([]);
 
   useEffect(() => {
@@ -59,6 +89,7 @@ export function useSpeech() {
   }, []);
 
   const stop = useCallback(() => {
+    speakSeqRef.current += 1;
     stopMeter();
     if (audioRef.current) {
       audioRef.current.pause();
@@ -161,64 +192,111 @@ export function useSpeech() {
   const speak = useCallback(
     async (text: string, language: SupportedLanguage, rate = 1.0) => {
       stop();
-      if (!text.trim()) return;
+      const chunks = splitSpeechChunks(text);
+      if (chunks.length === 0) return;
+      const seq = ++speakSeqRef.current;
       setIsSpeaking(true);
 
-      try {
-        const res = await api.speakText(text, language);
-        if (!res.useBrowserFallback && res.audioBase64) {
-          const audio = new Audio(`data:${res.mimeType || 'audio/wav'};base64,${res.audioBase64}`);
-          audio.playbackRate = rate;
-          audioRef.current = audio;
-          audio.onplay = () => startAudioElementMeter(audio);
-          audio.onended = () => {
-            stopMeter();
-            setIsSpeaking(false);
+      const playAudioChunk = async (chunkText: string): Promise<'played' | 'fallback' | 'aborted'> => {
+        try {
+          const res = await api.speakText(chunkText, language);
+          if (seq !== speakSeqRef.current) return 'aborted';
+          if (res.useBrowserFallback || !res.audioBase64) return 'fallback';
+
+          const binary = atob(res.audioBase64);
+          const bytes = new Uint8Array(binary.length);
+          for (let j = 0; j < binary.length; j++) {
+            bytes[j] = binary.charCodeAt(j);
+          }
+          const blobUrl = URL.createObjectURL(
+            new Blob([bytes], { type: res.mimeType || 'audio/wav' })
+          );
+
+          return await new Promise<'played' | 'fallback' | 'aborted'>((resolve) => {
+            if (seq !== speakSeqRef.current) {
+              URL.revokeObjectURL(blobUrl);
+              resolve('aborted');
+              return;
+            }
+            const audio = new Audio(blobUrl);
+            audio.playbackRate = rate;
+            audioRef.current = audio;
+            const cleanup = () => URL.revokeObjectURL(blobUrl);
+            audio.onplay = () => {
+              if (seq === speakSeqRef.current) startAudioElementMeter(audio);
+            };
+            audio.onended = () => {
+              cleanup();
+              stopMeter();
+              resolve(seq === speakSeqRef.current ? 'played' : 'aborted');
+            };
+            audio.onerror = () => {
+              cleanup();
+              stopMeter();
+              resolve('fallback');
+            };
+            audio.play().catch(() => {
+              cleanup();
+              stopMeter();
+              resolve('fallback');
+            });
+          });
+        } catch {
+          return seq !== speakSeqRef.current ? 'aborted' : 'fallback';
+        }
+      };
+
+      const playBrowserUtterance = (utteranceText: string) => {
+        if (seq !== speakSeqRef.current) return;
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+          const utterance = new SpeechSynthesisUtterance(utteranceText);
+          utterance.lang = language;
+          utterance.rate = rate;
+          const voices = voicesRef.current.length ? voicesRef.current : window.speechSynthesis.getVoices();
+          const matchedVoice = pickBestVoice(voices, language);
+          if (matchedVoice) {
+            utterance.voice = matchedVoice;
+          }
+
+          utterance.onstart = () => {
+            boundaryPulseRef.current = 0.88;
+            lastBoundaryTimeRef.current = performance.now();
+            startSynthesisMeter();
           };
-          audio.onerror = () => {
-            stopMeter();
-            setIsSpeaking(false);
+          utterance.onboundary = (event) => {
+            const wordLen = Math.min(10, Math.max(2, event.charLength || 5));
+            boundaryPulseRef.current = 0.68 + (wordLen / 10) * 0.32;
+            lastBoundaryTimeRef.current = performance.now();
           };
-          await audio.play();
+          utterance.onend = () => {
+            stopMeter();
+            if (seq === speakSeqRef.current) setIsSpeaking(false);
+          };
+          utterance.onerror = () => {
+            stopMeter();
+            if (seq === speakSeqRef.current) setIsSpeaking(false);
+          };
+          if (window.speechSynthesis.paused) {
+            window.speechSynthesis.resume();
+          }
+          window.speechSynthesis.speak(utterance);
+        } else {
+          stopMeter();
+          if (seq === speakSeqRef.current) setIsSpeaking(false);
+        }
+      };
+
+      for (let i = 0; i < chunks.length; i++) {
+        if (seq !== speakSeqRef.current) return;
+        const status = await playAudioChunk(chunks[i]);
+        if (status === 'aborted') return;
+        if (status === 'fallback') {
+          playBrowserUtterance(chunks.slice(i).join(' '));
           return;
         }
-      } catch {
-        // Fall through to browser speechSynthesis
       }
 
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        const utterance = new SpeechSynthesisUtterance(text);
-        utterance.lang = language;
-        utterance.rate = rate;
-        const voices = voicesRef.current.length ? voicesRef.current : window.speechSynthesis.getVoices();
-        const matchedVoice = pickBestVoice(voices, language);
-        if (matchedVoice) {
-          utterance.voice = matchedVoice;
-        }
-
-        utterance.onstart = () => {
-          boundaryPulseRef.current = 0.88;
-          lastBoundaryTimeRef.current = performance.now();
-          startSynthesisMeter();
-        };
-        utterance.onboundary = (event) => {
-          const wordLen = Math.min(10, Math.max(2, event.charLength || 5));
-          boundaryPulseRef.current = 0.68 + (wordLen / 10) * 0.32;
-          lastBoundaryTimeRef.current = performance.now();
-        };
-        utterance.onend = () => {
-          stopMeter();
-          setIsSpeaking(false);
-        };
-        utterance.onerror = () => {
-          stopMeter();
-          setIsSpeaking(false);
-        };
-        if (window.speechSynthesis.paused) {
-          window.speechSynthesis.resume();
-        }
-        window.speechSynthesis.speak(utterance);
-      } else {
+      if (seq === speakSeqRef.current) {
         stopMeter();
         setIsSpeaking(false);
       }

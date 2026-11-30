@@ -113,6 +113,8 @@ function ChitthiAppRouter() {
 
     if (document && explanation) {
       await refreshExplanation(document.id, newLang);
+    }
+    if (document && (explanation || tbQuestion)) {
       await loadTeachBack(document.id, newLang).catch(() => {});
     }
   };
